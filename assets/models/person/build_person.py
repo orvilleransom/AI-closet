@@ -499,6 +499,9 @@ for sign, side in SIDES:
 parts.append((pants_mesh, "pants"))
 parts.append((join("Sneakers", shoes), "shoes"))
 
+# The registered face views support a longer midface than the initial sculpt:
+# nose tip about 40 mm below the eye line, lip closure about 69 mm below it.
+# The fitted brow tail, canthi, jaw angle and chin guided these profile adjustments.
 def subdivide_profile(rows):
     """Smooth the cheek-to-jaw transition before the face is sculpted."""
     fitted = []
@@ -510,9 +513,9 @@ def subdivide_profile(rows):
 
 
 neck_head = rings("Head silhouette", profile(subdivide_profile([
-    (1.551,-.009,.037,.040),(1.559,-.010,.048,.051),(1.571,-.005,.061,.058),
-    (1.585,-.001,.068,.065),(1.601,.002,.074,.069),(1.617,.002,.081,.073),
-    (1.631,.006,.079,.075),(1.643,.008,.079,.076),(1.652,.010,.078,.075),
+    (1.544,-.009,.038,.042),(1.551,-.010,.047,.048),(1.565,-.006,.057,.055),
+    (1.581,-.002,.063,.062),(1.600,.000,.071,.068),(1.617,.004,.077,.070),
+    (1.631,.006,.078,.074),(1.643,.008,.077,.075),(1.652,.010,.076,.074),
     (1.666,.010,.079,.077),(1.681,.014,.079,.077),
     (1.708,.018,.073,.073),(1.738,.023,.057,.057),(1.754,.023,.032,.037),
     (1.759,.022,.008,.009),
@@ -531,7 +534,7 @@ for vertex in neck_head.data.vertices:
     nasolabial = gaussian(abs(x),.024,.014)*gaussian(z,1.605,.012)
     temple = gaussian(abs(x),.067,.012)*gaussian(z,1.650,.017)
     jaw = gaussian(abs(x),.038,.025)*gaussian(z,1.575,.014)
-    vertex.co.y += front*(.014*orbital-.014*cheek-.008*brow_ridge+.003*nasolabial+.004*temple-.003*jaw)
+    vertex.co.y += front*(.013*orbital-.009*cheek-.007*brow_ridge+.003*nasolabial+.003*temple-.003*jaw)
 
 head_details = [neck_head]
 for sign, side in SIDES:
@@ -546,12 +549,12 @@ for sign, side in SIDES:
         (sign*.085,.017,1.615),(sign*.082,.010,1.607),
     ], .0022, skin))
 head_details.append(rings("Nose bridge and tip", profile([
-    (1.607,-.075,.009,.009),(1.611,-.075,.014,.016),
-    (1.617,-.075,.014,.019),(1.627,-.072,.010,.019),
+    (1.602,-.072,.009,.009),(1.607,-.074,.014,.016),
+    (1.612,-.075,.014,.020),(1.623,-.072,.010,.018),
     (1.639,-.066,.009,.018),(1.651,-.061,.010,.013),(1.658,-.059,.011,.008),
 ]), skin, sides=24))
-head_details.append(ellipsoid("Chin", (0,-.048,1.568), (.029,.016,.014), skin))
-head_details.append(ellipsoid("Mouth contour", (0,-.058,1.598), (.025,.011,.013), skin))
+head_details.append(ellipsoid("Chin", (0,-.047,1.554), (.025,.015,.010), skin))
+head_details.append(ellipsoid("Mouth contour", (-.001,-.055,1.585), (.027,.012,.014), skin))
 head = unite("Head", head_details, .0034, .187)
 head_colour = material("Skin • face and stubble", (1,1,1), .72)
 micro_surface(head_colour, 620, (.44,.62), .15, .00027, .13)
@@ -561,10 +564,10 @@ head.data.materials.append(head_colour)
 
 def complexion(x,y,z):
     front = min(1,max(0,(-y+.012)*29))
-    beard = gaussian(z,1.573+.025*(abs(x)/.077)**1.5,.019)*front
-    moustache = gaussian(z,1.607,.0044)*gaussian(x,0,.022)*front
+    beard = gaussian(z,1.560+.030*(abs(x)/.077)**1.45,.017)*front
+    moustache = gaussian(z,1.594,.0052)*gaussian(x,0,.021)*front
     spots = .54+.46*math.sin(1619*x+1059*y)*math.cos(z*1093+x*839)
-    tint = (.35*beard+.29*moustache)*(.50+.50*spots)
+    tint = (.38*beard+.32*moustache)*(.51+.49*spots)
     cheek = gaussian(abs(x),.054,.016)*gaussian(z,1.617,.025)*front
     brow_height = 1.662 - .28*(abs(x)-.031)**2
     brow_mask = math.exp(-((z-brow_height)/.0038)**2)
@@ -586,28 +589,28 @@ lip_edge = material("Lips • crease", (.155,.056,.033), .84)
 facial = list(ear_details)
 for sign, side in SIDES:
     x = sign*.031
-    eye = ellipsoid("Eye " + side, (x,-.048,1.644), (.0128,.0105,.0043), eye_white, 16)
+    eye = ellipsoid("Eye " + side, (x,-.050,1.645), (.0128,.0105,.0048), eye_white, 16)
     eye.rotation_euler.z = sign*.16
     facial.append(eye)
-    facial.append(ellipsoid("Iris " + side, (x,-.0586,1.644), (.0058,.0018,.0045), iris, 14))
-    facial.append(ellipsoid("Pupil " + side, (x,-.0601,1.644), (.0031,.0009,.0029), pupil, 12))
+    facial.append(ellipsoid("Iris " + side, (x,-.0606,1.645), (.0058,.0018,.0045), iris, 14))
+    facial.append(ellipsoid("Pupil " + side, (x,-.0621,1.645), (.0031,.0009,.0029), pupil, 12))
     facial.append(tube("Upper eyelid " + side, [(x-.014,-.051,1.643),(x-.008,-.057,1.648),
-                  (x,-.059,1.649),(x+.007,-.057,1.6475),(x+.014,-.052,1.643)], .0017, lid))
+                  (x,-.061,1.6498),(x+.007,-.057,1.6475),(x+.014,-.052,1.643)], .0017, lid))
     facial.append(tube("Lower eyelid " + side, [(x-.014,-.051,1.643),(x-.006,-.057,1.640),
-                  (x,-.059,1.640),(x+.009,-.055,1.641),(x+.014,-.052,1.643)], .0017, skin))
+                  (x,-.061,1.640),(x+.009,-.055,1.641),(x+.014,-.052,1.643)], .0017, skin))
     brow = []
     for i in range(21):
         fraction = i/20
         bx = sign*(.014+.038*fraction)
-        bz = 1.660 + .0022*math.sin(fraction*math.pi)-.0035*fraction
-        by = -.067+.018*fraction*fraction
+        bz = 1.662 + .0037*math.sin(fraction*math.pi)-.0008*fraction
+        by = -.068+.017*fraction*fraction
         brow.append((bx,by,bz))
     # Thin tapered brow hairs at the contour rather than a raised solid bar.
     for i in range(1,len(brow)-1):
         x,y,z = brow[i]
         facial.append(tube("Brow hair", [(x,y,z-.0018),
                     (x+sign*.0012,y-.0004,z+.0002),(x+sign*.0021,y,z+.0015)], .00047, hair))
-    facial.append(ellipsoid("Nostril " + side, (sign*.0085,-.085,1.610),
+    facial.append(ellipsoid("Nostril " + side, (sign*.0085-.0014,-.084,1.605),
         (.0037,.0018,.0016), lid, 10))
 
 
@@ -615,10 +618,10 @@ def lip_patch(name, upper, mat):
     vertices, faces = [], []
     for i in range(25):
         t = -1 + i/12
-        x = .024*t
+        x = -.001+.026*t
         fullness = max(0,1-t*t)
-        y = -.069-.0057*fullness
-        seam = 1.597 + .0012*t + .0013*abs(t)**2
+        y = -.064-.0071*fullness
+        seam = 1.582 + .0007*t + .0007*abs(t)**2
         bow = 1-.32*math.exp(-(t/.19)**2)
         for row in (0,.33,.66,1):
             depth = .0020*math.sin(row*math.pi)*fullness
@@ -638,8 +641,8 @@ def lip_patch(name, upper, mat):
 
 facial.append(lip_patch("Cupid bow", True, lip))
 facial.append(lip_patch("Lower lip", False, lip))
-facial.append(tube("Lip closure", [(-.023,-.069,1.597),(-.014,-.073,1.597),(-.006,-.075,1.597),
-                 (0,-.0758,1.597),(.008,-.075,1.598),(.016,-.073,1.599),(.023,-.069,1.599)], .00085, lip_edge))
+facial.append(tube("Lip closure", [(-.026,-.064,1.582),(-.016,-.068,1.582),(-.008,-.070,1.582),
+                 (-.001,-.0711,1.582),(.008,-.070,1.582),(.016,-.068,1.583),(.025,-.064,1.583)], .00085, lip_edge))
 parts.append((join("Face details", facial), "head"))
 
 # Sculpted asymmetrical hair cap follows the visible side and back coverage.
@@ -650,7 +653,7 @@ for row in range(steps):
         t = col * math.tau / around
         front = max(0, -math.sin(t))
         back = max(0, math.sin(t))
-        end = 1.71 + .42*back - .91*front + .58*max(0,-math.cos(t))*front + .095*math.cos(t*3)
+        end = 1.71 + .51*back - .91*front + .58*max(0,-math.cos(t))*front + .095*math.cos(t*3)
         angle = .025 + (end-.025)*row/(steps-1)
         w = 1 + .024*math.sin(9*t+row*.35) + .019*math.cos(14*t-row*.48)
         w += .024*math.cos(23*t + math.sin(row*.22)*2.0)
@@ -672,14 +675,29 @@ for centre, shape, turn in [
     ((-.033,-.037,1.741),(.052,.039,.033),-.30),
     ((-.053,-.056,1.713),(.044,.026,.026),-.51),
     ((-.063,-.064,1.687),(.026,.018,.019),-.57),
-    ((-.062,-.074,1.663),(.016,.014,.022),.53),
+    ((-.062,-.072,1.668),(.014,.013,.018),.69),
     ((.023,-.019,1.758),(.051,.038,.024),.37),
     ((.050,.002,1.726),(.033,.043,.029),.40),
 ]:
     lock = ellipsoid("Swept wave", centre, shape, hair, 16)
     lock.rotation_euler.y = turn
     hair_masses.append(lock)
-hair_sculpt = unite("Hair", hair_masses, .0030, .10)
+hair_sculpt = unite("Hair", hair_masses, .0030, .098)
+hair_tint = material("Hair • swept dark brown locks", (.023,.012,.007), .60)
+hair_sculpt.data.materials.clear()
+hair_sculpt.data.materials.append(hair_tint)
+
+
+def hair_colour(x,y,z):
+    crest = math.atan2(y-.024,x)
+    height = z-1.665
+    strand = math.cos(27*crest+85*height+2*math.sin(height*27))
+    waves = .82+.19*math.sin(11*crest+102*height)+.15*strand
+    return (.028*waves,.015*waves,.008*waves,1)
+
+
+vertex_tint(hair_sculpt,hair_tint,"Locks",hair_colour)
+micro_surface(hair_tint,310,(.42,.63),.20,.0003)
 micro_surface(hair, 240, (.47,.65), .2, .0003)
 parts.append((hair_sculpt, "head"))
 # Scale the face about its crown to a 24.5 cm chin-to-crown fit while preserving standing height.
@@ -689,7 +707,7 @@ for obj, slot in parts:
         for vertex in obj.data.vertices:
             vertex.co.x *= 1.11
             vertex.co.y *= 1.055
-            vertex.co.z = head_origin + (vertex.co.z-head_origin)*1.033
+            vertex.co.z = head_origin + (vertex.co.z-head_origin)*1.007
 
 bracelet = []
 for index in range(18):
@@ -879,7 +897,7 @@ camera = bpy.data.objects.new("Turntable", cam_data)
 scene.collection.objects.link(camera)
 scene.camera = camera
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 12
+scene.cycles.samples = 9
 scene.cycles.use_denoising = True
 scene.render.resolution_x, scene.render.resolution_y = 1080, 810
 scene.render.resolution_percentage = 100

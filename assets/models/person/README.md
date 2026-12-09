@@ -42,17 +42,17 @@ The front, three-quarter, and profile references report 24 mm equivalent in EXIF
 
 Claude's independent review put the original delivery at about **55/100**. The first column below is my allocation of that baseline across the rubric. The revision scores are self-assessments.
 
-| Criterion | Max | Reviewed baseline | R1 | R2 | R3 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Proportions and silhouette | 24 | 16 | 16 | 17 | 17 |
-| Outfit cut, color and fit | 22 | 10 | 11 | 15 | 15 |
-| Shoes, watch and bracelet | 14 | 6 | 7 | 9 | 11 |
-| Head fidelity in the available views | 18 | 6 | 8 | 9 | 11 |
-| Topology, rig and Three.js validity | 14 | 12 | 9 | 12 | 13 |
-| Overall likeness | 8 | 5 | 5 | 6 | 6 |
-| **Total** | **100** | **55** | **56** | **68** | **73** |
+| Criterion | Max | Reviewed baseline | R1 | R2 | R3 | R4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Proportions and silhouette | 24 | 16 | 16 | 17 | 17 | 17 |
+| Outfit cut, color and fit | 22 | 10 | 11 | 15 | 15 | 15 |
+| Shoes, watch and bracelet | 14 | 6 | 7 | 9 | 10 | 10 |
+| Head fidelity in the available views | 18 | 6 | 8 | 9 | 9 | 11 |
+| Topology, rig and Three.js validity | 14 | 12 | 9 | 12 | 13 | 13 |
+| Overall likeness | 8 | 5 | 5 | 6 | 6 | 6 |
+| **Total** | **100** | **55** | **56** | **68** | **70** | **72** |
 
-R1 refit the head, torso, sleeves, hands, shoes, and accessories, but introduced upper sleeve and shoulder clipping. R2 fixed that clipping and the hand/hip fit and calibrated the comparison views. R3 refined the jaw and eye contours, stubble, brows, lips, and laces, and repeated the clearance and browser checks.
+R1 refit the head, torso, sleeves, hands, shoes, and accessories, but introduced upper sleeve and shoulder clipping. R2 fixed that clipping and the hand/hip fit and calibrated the comparison views. R3 refined the jaw and eye contours, stubble, brows, lips, and laces, and repeated the clearance and browser checks. I lowered the early R3 estimate after inspecting its face crops. R4 used triangulated facial landmarks from ten registered front and oblique photos to extend the eye-to-mouth and eye-to-chin distances, narrow the jaw corners, and place the nose and lids. The landmarks guided a hand sculpt rather than generating a scan.
 
 The face is still visibly stylized beside the photos. The model simplifies curl direction, eye and lid shape, asymmetry, and stubble. The hands, fabric folds, and shoe wear still read as simplified geometry. The height is an assumption, and the armature has no finger or facial articulation. A measured height and level full-body rear view would help lock scale and camera matching. The existing face views support further sculpt refinement.
 
@@ -60,4 +60,4 @@ The face is still visibly stylized beside the photos. The model simplifies curl 
 
 Run Blender in background with `PERSON_OUTPUT` pointing to an empty output directory and `--python-exit-code 1 -P assets/models/person/build_person.py`. To run `validate.mjs`, use a temporary directory with `three` and `gltf-validator` installed, copy the script there and pass the GLB path as its first argument. Open the saved blend in background with `--python-exit-code 1 -P assets/models/person/check_clearance.py` to rerun the rest-pose clearance checks at the knees and under the sweatshirt.
 
-The revised export has 49,554 triangles. Khronos validation reported zero errors and zero warnings. Chromium rendered all 25 skinned primitives in both the rest and the original bent-arm/raised-leg pose. The Blender clearance check found zero exposed skin rays in the sampled knee and sweatshirt regions.
+The revised export has 49,526 triangles. Khronos validation reported zero errors and zero warnings. Chromium rendered all 25 skinned primitives in both the rest and the original bent-arm/raised-leg pose. The Blender clearance check found zero exposed skin rays in the sampled knee and sweatshirt regions.
