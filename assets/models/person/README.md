@@ -5,12 +5,13 @@ A stylized Blender 4.2.5 avatar fitted to the supplied December 8 walk-around. T
 | File | Use |
 | --- | --- |
 | `person.blend` | Editable armature, body, clothes, accessories, and neutral studio |
-| `person.glb` | Three.js asset with the 20-joint skeleton and skinned wardrobe |
+| `person.glb` | Three.js asset with the 52-joint skeleton and skinned wardrobe |
 | `renders/comparison.jpg` | Front, three-quarter, side and back with subject crops from corresponding photos |
+| `renders/hands.jpg` | Dorsum, palm, side, four finger poses and relaxed reference crops |
 | `renders/turntable.mp4` | Continuous neutral-light rotation |
 | `build_person.py` | Rebuilds the Blender scene, GLB and four stills without needing the photographs |
 
-Load the GLB with Three.js `GLTFLoader`. Mesh nodes expose `userData.wardrobe_slot` with values `body`, `head`, `sweater`, `pants`, `shoes`, `bracelet`, and `watch`. Three.js can add material primitives beneath a named node, so toggle the slot node's visibility to hide the whole garment. Replacement meshes should use the same bind pose and joint names. The current rig supports simple body posing and garment swaps. New cuts and more extreme poses need their own fit checks. There are no facial or finger bones.
+Load the GLB with Three.js `GLTFLoader`. Mesh nodes expose `userData.wardrobe_slot` with values `body`, `head`, `sweater`, `pants`, `shoes`, `bracelet`, and `watch`. Three.js can add material primitives beneath a named node, so toggle the slot node's visibility to hide the whole garment. Replacement meshes should use the same bind pose and joint names. The current rig supports simple body posing and garment swaps. New cuts and more extreme poses need their own fit checks. Each hand has five three-segment digit chains and a thumb metacarpal control. There is no facial rig.
 
 ## Reference coverage
 
@@ -61,3 +62,23 @@ The face is still visibly stylized beside the photos. The model simplifies curl 
 Run Blender in background with `PERSON_OUTPUT` pointing to an empty output directory and `--python-exit-code 1 -P assets/models/person/build_person.py`. To run `validate.mjs`, use a temporary directory with `three` and `gltf-validator` installed, copy the script there and pass the GLB path as its first argument. Open the saved blend in background with `--python-exit-code 1 -P assets/models/person/check_clearance.py` to rerun the rest-pose clearance checks at the knees and under the sweatshirt.
 
 The revised export has 49,526 triangles. Khronos validation reported zero errors and zero warnings. Chromium rendered all 25 skinned primitives in both the rest and the original bent-arm/raised-leg pose. The Blender clearance check found zero exposed skin rays in the sampled knee and sweatshirt regions.
+
+## Hands-first review
+
+The wrist-to-middle chain is 18.9 cm, the palm is 9.6 cm wide, and the middle finger is 8.2 cm long. The five digits connect to a closed skin surface. Nails, knuckle shape, thenar and palm pads, and packed tangent-space skin creases are visible in close-up. Each hand uses 2,559 triangles. The pose sheet distinguishes the relaxed reference photographs from rig-only fist, curl, spread and pointing tests. The watch stays on the left and the gold chain on the right as requested for the avatar.
+
+The hair now has sculpted loose locks and an embedded strand normal map. The head is larger and warmer, with adjusted brows, lids, lips, nose and jaw shading. I shortened and broadened the neck near the collar and flattened the trouser seat around the pocket openings.
+
+| Criterion | Max | Reviewed baseline | First hands | Refined hands | Final |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hands and reference likeness | 30 | 13 | 18 | 21 | 23 |
+| Face and hair | 23 | 14 | 14 | 14 | 15 |
+| Neck and collar fit | 7 | 3 | 3 | 5 | 5 |
+| Sweatshirt and trousers | 16 | 13 | 13 | 13 | 13 |
+| Shoes and wristwear | 9 | 8 | 8 | 8 | 8 |
+| Rig, posing and GLB | 15 | 14 | 12 | 12 | 14 |
+| **Total** | **100** | **65** | **68** | **73** | **78** |
+
+The baseline is my allocation of Claude's independent overall estimate of 65. The hand silhouettes, pose changes and wristwear hold up in the close-up. The skin and nails are still smoother than the photos, and the face and curls are a stylized approximation. The source photos provide relaxed views rather than closed-fist or spread views.
+
+The latest model has 49,194 triangles, 52 joints and zero glTF validator errors or warnings. Browser and Node checks cover both finger rigs, wrist rotation, and the original raised-leg and bent-arm Three.js pose. The posed trouser shell test found no intersecting sampled hand vertices. To reproduce the hand close-ups, open the final blend with `PERSON_HAND_OUTPUT` set and run `--python-exit-code 1 -P assets/models/person/render_hands.py`.

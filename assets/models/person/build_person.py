@@ -1,10 +1,15 @@
 """Build and export the fitted avatar in metres. Run with Blender 4.2 in background."""
 import math
 import os
+import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Matrix, Vector
+
+sys.path.insert(0, str(Path(__file__).parent))
+from hand_model import Hand, hand_materials, restore_wrist_weights
+from hair_detail import base_strands, clumps, strand_material
 
 OUT = Path(os.environ.get("PERSON_OUTPUT", Path(__file__).parent))
 OUT.mkdir(exist_ok=True, parents=True)
@@ -30,7 +35,7 @@ def material(name, rgb, roughness, metal=0):
     return mat
 
 
-skin = material("Skin • warm neutral", (.285, .154, .087), .53)
+skin = material("Skin • warm olive", (.239, .125, .067), .55)
 hair = material("Hair • dark brown", (.023, .012, .007), .58)
 cotton = material("Sweatshirt • washed black fleece", (.016, .0165, .019), .87)
 rib = material("Sweatshirt • rib knit", (.010, .0106, .012), .89)
@@ -141,12 +146,12 @@ def ellipsoid(name, centre, scale, mat, resolution=20):
     return register(obj, mat)
 
 
-def tube(name, points, radius, mat, cyclic=False):
+def tube(name, points, radius, mat, cyclic=False, bevel=1):
     data = bpy.data.curves.new(name, "CURVE")
     data.dimensions = "3D"
     data.resolution_u = 2
     data.bevel_depth = radius
-    data.bevel_resolution = 1
+    data.bevel_resolution = bevel
     data.use_fill_caps = True
     spline = data.splines.new("POLY")
     spline.points.add(len(points) - 1)
@@ -221,6 +226,7 @@ def shift_arm(obj):
     return obj
 
 
+hand_models = {}
 for sign, side in SIDES:
     shoulder = (sign * .190, .011, 1.45)
     elbow = (sign * .238, .010, 1.19)
@@ -240,6 +246,9 @@ for sign, side in SIDES:
         "shin." + side: (knee, ankle, "thigh." + side),
         "foot." + side: (ankle, toe, "shin." + side),
     })
+    model = Hand(side,wrist)
+    hand_models[side] = model
+    bones.update(model.bones)
 
 
 def limb(name, side, rows, mat, sides=24, crease=0):
@@ -255,7 +264,7 @@ body = [rings("Anatomical torso", profile([
     (.831, .024, .093, .070), (.866, .024, .145, .096), (.93, .019, .163, .105),
     (1.01, .019, .153, .096), (1.12, .016, .157, .095), (1.24, .011, .175, .106),
     (1.34, .011, .171, .099), (1.416, .013, .153, .081), (1.458, .010, .122, .069),
-    (1.487, .010, .067, .055), (1.525, .008, .061, .053), (1.585, .005, .059, .051),
+    (1.487, .010, .067, .055), (1.521, .007, .067, .058), (1.570, .004, .063, .056),
 ]), skin)]
 sweater = [rings("Sweatshirt torso", profile([
     (.949, .016, .161, .107), (.969, .012, .173, .112), (.988, .009, .185, .122),
@@ -264,10 +273,10 @@ sweater = [rings("Sweatshirt torso", profile([
     (1.443, .011, .188, .102), (1.469, .008, .146, .079), (1.495, .008, .079, .068),
 ]), cotton, sides=48, crease=.041)]
 pants = [rings("Trousers seat and waistband", profile([
-    (.784, .023, .107, .053), (.827, .022, .169, .099), (.888, .020, .182, .110),
-    (.941, .018, .180, .111), (.982, .014, .161, .099), (.995, .014, .150, .093),
+    (.784, .023, .107, .053), (.827, .020, .162, .089), (.888, .019, .176, .099),
+    (.941, .016, .171, .101), (.982, .014, .158, .094), (.995, .014, .149, .089),
 ]), twill, sides=44, crease=.022)]
-shoes, hands, trim = [], [], []
+shoes, trim = [], []
 for sign, side in SIDES:
     body.extend([
         limb("Arm", side, [(.951,.255,-.011,.021,.023),(1.01,.253,-.003,.025,.025),
@@ -298,33 +307,9 @@ for sign, side in SIDES:
         (.148,.124,.008,.049,.048),(.179,.123,.014,.047,.048),(.218,.122,.018,.049,.050),
         (.31,.119,.025,.057,.058),(.403,.116,.013,.061,.058),(.482,.114,-.014,.063,.057),
         (.511,.114,-.008,.061,.063),(.548,.112,.003,.064,.064),(.611,.110,.012,.073,.073),
-        (.695,.107,.021,.078,.083),(.769,.102,.021,.085,.092),(.837,.099,.022,.091,.097),
-        (.922,.090,.020,.088,.091),
+        (.695,.107,.021,.078,.083),(.769,.102,.021,.085,.092),(.837,.099,.021,.087,.088),
+        (.922,.088,.018,.088,.081),
     ], twill, sides=36, crease=.056))
-    # A broad palm tapers into four gently flexed fingers in a fan.
-    hand = [ellipsoid("Palm", (sign*.255,-.014,.927), (.022,.045,.042), skin)]
-    for index, length in enumerate((.056,.064,.061,.051)):
-        y = -.048 + index*.023
-        radius = .0100 - .00055*index
-        root = .918 - .0015*index
-        hand.append(rings("Finger", [
-            ((sign*.242,y-.009,root-length),radius*.43,radius*.48),
-            ((sign*.244,y-.007,root-length+.005),radius*.77,radius*.82),
-            ((sign*.251,y-.003,root-length*.66),radius*.83,radius*.83),
-            ((sign*.258,y,root-length*.32),radius*.91,radius*.92),
-            ((sign*.258,y,root+.006),radius,radius),
-        ], skin, sides=14))
-    hand.append(rings("Thumb", [
-        ((sign*.227,-.071,.882),.005,.006),((sign*.225,-.069,.892),.009,.009),
-        ((sign*.230,-.058,.913),.011,.012),((sign*.245,-.042,.944),.012,.014),
-    ], skin, sides=16))
-    for piece in hand:
-        bpy.context.view_layer.objects.active = piece
-        bpy.ops.object.select_all(action="DESELECT")
-        piece.select_set(True)
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        hands.append(shift_arm(piece))
-
     # Footprint tapers through the instep and broadens around the toe box.
     def shoe_contours(rows):
         return [((sign*.130 - sign*.19*(y+.01), y, z), w, h) for y,z,w,h in rows]
@@ -334,12 +319,12 @@ for sign, side in SIDES:
         (.071,.015,.023,.009),(.059,.015,.043,.013),(.025,.015,.046,.015),
         (-.030,.015,.047,.015),(-.084,.015,.051,.015),(-.142,.016,.055,.016),
         (-.182,.020,.046,.014),(-.201,.024,.029,.012),(-.207,.026,.009,.008),
-    ]), rubber, sides=32, plane=plane))
+    ]), rubber, sides=28, plane=plane))
     shoes.append(rings("Suede-lined leather upper", shoe_contours([
         (.063,.046,.025,.022),(.050,.049,.040,.029),(.016,.050,.043,.035),
         (-.025,.049,.045,.041),(-.065,.042,.047,.035),(-.105,.037,.051,.030),
         (-.151,.034,.053,.026),(-.183,.032,.044,.024),(-.204,.030,.016,.016),
-    ]), leather, sides=32, plane=plane))
+    ]), leather, sides=28, plane=plane))
     heel = sign*.117
     shoes.append(rings("Heel tab", [((heel,.061,.048),.020,.004),
         ((heel,.066,.063),.022,.006),((heel,.061,.076),.018,.008)], leather, sides=16))
@@ -382,11 +367,12 @@ for sign, side in SIDES:
                                     (x-.035,-.035,.090),(x-.010,-.040,.087),(x,-.035,.086)],
                       .0020, lace))
 
-body_mesh = unite("Anatomy", body, .0066, .068)
-hand_mesh = unite("Relaxed hands", hands, .0027, .137)
-body_mesh = join("Body", [body_mesh, hand_mesh])
+body_mesh = unite("Body", body, .0066, .068)
 parts.append((body_mesh, "body"))
-sweater_mesh = unite("Sweatshirt fleece", sweater, .0062, .086)
+hand_skin, fingernail = hand_materials(material)
+for model in hand_models.values():
+    parts.append((model.build(asset, hand_skin, fingernail), "body"))
+sweater_mesh = unite("Sweatshirt fleece", sweater, .0062, .079)
 for vert in sweater_mesh.data.vertices:
     x,y,z = vert.co
     # Diagonal drape gathers slightly above the front waistband and at the elbows.
@@ -440,7 +426,7 @@ collar = []
 for i in range(72):
     t = i*math.tau/72
     knit = 1+.024*math.cos(i*math.pi)
-    collar.append((.074*math.cos(t)*knit, .008+.063*math.sin(t)*knit, 1.501+.010*min(0,math.sin(t))))
+    collar.append((.074*math.cos(t)*knit, .008+.063*math.sin(t)*knit, 1.498+.007*min(0,math.sin(t))))
 trim.extend([hem, tube("Crewneck rib", collar, .0068, rib, cyclic=True)])
 # Keep rest-pose skin inside the sleeve volume, including the seam under the arms.
 for vent in body_mesh.data.vertices:
@@ -483,7 +469,7 @@ for sign, side in SIDES:
     if inward.dot(normal) < 0:
         inward.negate()
     rotation = Matrix((across, inward, span)).transposed()
-    cutter = ellipsoid("Pocket cavity cutter", centre+.001*normal, (.0065,.014,.033), pocket_shadow, 24)
+    cutter = ellipsoid("Pocket cavity cutter", centre+.003*normal, (.0038,.011,.031), pocket_shadow, 24)
     cutter.rotation_euler = rotation.to_euler()
     bpy.context.view_layer.objects.active = pants_mesh
     cut = pants_mesh.modifiers.new("Recessed side-pocket opening "+side, "BOOLEAN")
@@ -549,8 +535,8 @@ for sign, side in SIDES:
         (sign*.085,.017,1.615),(sign*.082,.010,1.607),
     ], .0022, skin))
 head_details.append(rings("Nose bridge and tip", profile([
-    (1.602,-.072,.009,.009),(1.607,-.074,.014,.016),
-    (1.612,-.075,.014,.020),(1.623,-.072,.010,.018),
+    (1.602,-.072,.009,.009),(1.607,-.074,.017,.016),
+    (1.612,-.075,.016,.021),(1.623,-.072,.010,.018),
     (1.639,-.066,.009,.018),(1.651,-.061,.010,.013),(1.658,-.059,.011,.008),
 ]), skin, sides=24))
 head_details.append(ellipsoid("Chin", (0,-.047,1.554), (.025,.015,.010), skin))
@@ -567,20 +553,20 @@ def complexion(x,y,z):
     beard = gaussian(z,1.560+.030*(abs(x)/.077)**1.45,.017)*front
     moustache = gaussian(z,1.594,.0052)*gaussian(x,0,.021)*front
     spots = .54+.46*math.sin(1619*x+1059*y)*math.cos(z*1093+x*839)
-    tint = (.38*beard+.32*moustache)*(.51+.49*spots)
+    tint = (.49*beard+.44*moustache)*(.54+.46*spots)
     cheek = gaussian(abs(x),.054,.016)*gaussian(z,1.617,.025)*front
     brow_height = 1.662 - .28*(abs(x)-.031)**2
     brow_mask = math.exp(-((z-brow_height)/.0038)**2)
     brow_mask *= min(1,max(0,(abs(x)-.013)*550),max(0,(.055-abs(x))*520))*front
     shade = min(.85,brow_mask*(.67+.24*spots))
-    return ((.266*(1-tint)+.021*cheek)*(1-shade),
-            .150*(1-.93*tint)*(1-shade),.086*(1-.64*tint)*(1-shade),1)
+    return ((.238*(1-tint)+.015*cheek)*(1-shade),
+            .125*(1-.93*tint)*(1-shade),.067*(1-.64*tint)*(1-shade),1)
 
 
 vertex_tint(head, head_colour, "Complexion", complexion)
 parts.append((head, "head"))
 
-eye_white = material("Eyes • ivory sclera", (.34,.285,.23), .43)
+eye_white = material("Eyes • ivory sclera", (.277,.232,.186), .47)
 iris = material("Eyes • deep brown", (.027,.012,.006), .37)
 pupil = material("Eyes • pupil", (.008,.006,.004), .21)
 lid = material("Eyes • eyelid shadow", (.27,.119,.078), .78)
@@ -589,27 +575,32 @@ lip_edge = material("Lips • crease", (.155,.056,.033), .84)
 facial = list(ear_details)
 for sign, side in SIDES:
     x = sign*.031
-    eye = ellipsoid("Eye " + side, (x,-.050,1.645), (.0128,.0105,.0048), eye_white, 16)
+    eye = ellipsoid("Eye " + side, (x,-.050,1.645), (.0150,.0105,.0054), eye_white, 16)
     eye.rotation_euler.z = sign*.16
     facial.append(eye)
-    facial.append(ellipsoid("Iris " + side, (x,-.0606,1.645), (.0058,.0018,.0045), iris, 14))
-    facial.append(ellipsoid("Pupil " + side, (x,-.0621,1.645), (.0031,.0009,.0029), pupil, 12))
-    facial.append(tube("Upper eyelid " + side, [(x-.014,-.051,1.643),(x-.008,-.057,1.648),
-                  (x,-.061,1.6498),(x+.007,-.057,1.6475),(x+.014,-.052,1.643)], .0017, lid))
-    facial.append(tube("Lower eyelid " + side, [(x-.014,-.051,1.643),(x-.006,-.057,1.640),
-                  (x,-.061,1.640),(x+.009,-.055,1.641),(x+.014,-.052,1.643)], .0017, skin))
-    brow = []
-    for i in range(21):
-        fraction = i/20
-        bx = sign*(.014+.038*fraction)
-        bz = 1.662 + .0037*math.sin(fraction*math.pi)-.0008*fraction
-        by = -.068+.017*fraction*fraction
-        brow.append((bx,by,bz))
-    # Thin tapered brow hairs at the contour rather than a raised solid bar.
-    for i in range(1,len(brow)-1):
-        x,y,z = brow[i]
-        facial.append(tube("Brow hair", [(x,y,z-.0018),
-                    (x+sign*.0012,y-.0004,z+.0002),(x+sign*.0021,y,z+.0015)], .00047, hair))
+    facial.append(ellipsoid("Iris " + side, (x,-.0606,1.645), (.0062,.0018,.0052), iris, 14))
+    facial.append(ellipsoid("Pupil " + side, (x,-.0621,1.645), (.0035,.0009,.0035), pupil, 12))
+    facial.append(tube("Upper eyelid " + side, [(x-.015,-.051,1.643),(x-.008,-.057,1.6495),
+                  (x,-.061,1.6514),(x+.007,-.057,1.6493),(x+.015,-.052,1.644)], .0017, lid))
+    facial.append(tube("Lower eyelid " + side, [(x-.015,-.051,1.643),(x-.006,-.057,1.6385),
+                  (x,-.061,1.6386),(x+.009,-.055,1.640),(x+.015,-.052,1.644)], .0017, skin))
+    brow_vertices = []
+    for i in range(19):
+        t = i/18
+        bx = sign*(.014+.040*t)
+        bz = 1.663+.0024*math.sin(t*math.pi)-.0024*t
+        width = (.002+.0030*math.sin(t*math.pi))*(1-.67*t)
+        for z in (bz-width,bz+width):
+            hit,pos,normal,_ = head.ray_cast(Vector((bx,-.2,z)),Vector((0,1,0)))
+            if hit:
+                brow_vertices.append(pos+normal*.0009)
+    if len(brow_vertices)==38:
+        mesh = bpy.data.meshes.new("Dark straight brow "+side)
+        mesh.from_pydata(brow_vertices,[],[(i,i+2,i+3,i+1) for i in range(0,36,2)])
+        mesh.update()
+        eyebrow = bpy.data.objects.new(mesh.name,mesh)
+        bpy.context.collection.objects.link(eyebrow)
+        facial.append(register(eyebrow,hair))
     facial.append(ellipsoid("Nostril " + side, (sign*.0085-.0014,-.084,1.605),
         (.0037,.0018,.0016), lid, 10))
 
@@ -620,12 +611,12 @@ def lip_patch(name, upper, mat):
         t = -1 + i/12
         x = -.001+.026*t
         fullness = max(0,1-t*t)
-        y = -.064-.0071*fullness
+        y = -.064-.0084*fullness
         seam = 1.582 + .0007*t + .0007*abs(t)**2
         bow = 1-.32*math.exp(-(t/.19)**2)
         for row in (0,.33,.66,1):
             depth = .0020*math.sin(row*math.pi)*fullness
-            z = seam + row*(.0044*bow if upper else -.0054)*fullness
+            z = seam + row*(.0057*bow if upper else -.0066)*fullness
             vertices.append((x,y-depth+.0028*row*fullness,z))
         if i:
             for row in range(3):
@@ -682,44 +673,32 @@ for centre, shape, turn in [
     lock = ellipsoid("Swept wave", centre, shape, hair, 16)
     lock.rotation_euler.y = turn
     hair_masses.append(lock)
-hair_sculpt = unite("Hair", hair_masses, .0030, .098)
-hair_tint = material("Hair • swept dark brown locks", (.023,.012,.007), .60)
-hair_sculpt.data.materials.clear()
-hair_sculpt.data.materials.append(hair_tint)
-
-
-def hair_colour(x,y,z):
-    crest = math.atan2(y-.024,x)
-    height = z-1.665
-    strand = math.cos(27*crest+85*height+2*math.sin(height*27))
-    waves = .82+.19*math.sin(11*crest+102*height)+.15*strand
-    return (.028*waves,.015*waves,.008*waves,1)
-
-
-vertex_tint(hair_sculpt,hair_tint,"Locks",hair_colour)
-micro_surface(hair_tint,310,(.42,.63),.20,.0003)
-micro_surface(hair, 240, (.47,.65), .2, .0003)
-parts.append((hair_sculpt, "head"))
-# Scale the face about its crown to a 24.5 cm chin-to-crown fit while preserving standing height.
-head_origin = 1.786
+hair_sculpt = unite("Hair", hair_masses, .0033, .073)
+hair_strands = strand_material(material)
+base_strands(hair_sculpt,hair_strands)
+parts.append((hair_sculpt,"head"))
+parts.append((clumps(asset,hair_strands),"head"))
+# The review requested a larger head and shorter transition into the collar.
 for obj, slot in parts:
     if slot == "head":
         for vertex in obj.data.vertices:
-            vertex.co.x *= 1.11
-            vertex.co.y *= 1.055
-            vertex.co.z = head_origin + (vertex.co.z-head_origin)*1.007
+            vertex.co.x *= 1.217
+            vertex.co.y *= 1.159
+            # Preserve the knitted collar while lowering the chin and enlarging the cranium.
+            vertex.co.z = 1.542 + (vertex.co.z-1.548)*1.097-.014
 
 bracelet = []
-for index in range(18):
-    t = index*math.tau/18
-    radial = Vector((math.cos(t), math.sin(t), 0))
-    tangent = Vector((-math.sin(t), math.cos(t), 0))
-    vertical = Vector((0, 0, 1))
-    centre = Vector((-.255, -.013, .936)) + radial*.027
-    plane_vector = vertical*.76 + radial*(.65 if index%2 else -.65)
-    coords = [arm_shift_point(centre + tangent*(.0061*math.cos(i*math.tau/12)) +
-                    plane_vector*(.0031*math.sin(i*math.tau/12))) for i in range(12)]
-    bracelet.append(tube("Gold link", coords, .0011, gold, cyclic=True))
+right = hand_models["R"]
+for index in range(20):
+    angle = index*math.tau/20
+    radial = Vector((math.cos(angle),math.sin(angle),0))
+    tangent = Vector((-.036*math.sin(angle),.022*math.cos(angle),0)).normalized()
+    vertical = Vector((0,0,1))
+    centre = Vector((.036*math.cos(angle),.0215*math.sin(angle),.018+.0034*math.cos(angle)))
+    axis = vertical*.83+radial*(.56 if index%2 else -.56)
+    coords = [right.world(centre+tangent*(.0052*math.cos(i*math.tau/10))+
+                          axis*(.0025*math.sin(i*math.tau/10))) for i in range(10)]
+    bracelet.append(tube("Gold link",coords,.00072,gold,cyclic=True,bevel=0))
 parts.append((join("Bracelet", bracelet), "bracelet"))
 def soft_box(name, centre, scale, radius, mat):
     bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
@@ -733,9 +712,17 @@ def soft_box(name, centre, scale, radius, mat):
     return register(obj, mat)
 
 
-strap = limb("Watch strap", "L", [(.942,.255,-.012,.031,.029),(.962,.255,-.011,.032,.031)], band, sides=36)
-case = soft_box("Rounded watch case", arm_shift_point((.283,-.028,.949)), (.012,.037,.041), .005, steel)
-face = soft_box("Watch glass", arm_shift_point((.290,-.031,.949)), (.005,.032,.036), .002, glass)
+left = hand_models["L"]
+strap = rings("Watch strap", [
+    (left.world((0,0,.001)),.033,.018),
+    (left.world((0,0,.018)),.0345,.019),
+],band,sides=32,plane=(left.radial,left.dorsal))
+case = soft_box("Rounded watch case", (0,0,0), (.035,.006,.039), .0026, steel)
+face = soft_box("Watch glass", (0,0,0), (.031,.002,.0345), .0009, glass)
+for obj,offset in [(case,.0195),(face,.0238)]:
+    for vertex in obj.data.vertices:
+        x,y,z = vertex.co
+        vertex.co = left.world((x,y+offset,z+.008))
 parts.append((join("Watch", [strap, case, face]), "watch"))
 
 armature = bpy.data.armatures.new("Avatar skeleton")
@@ -748,6 +735,13 @@ bpy.ops.object.mode_set(mode="EDIT")
 for name, (start, end, parent) in bones.items():
     bone = armature.edit_bones.new(name)
     bone.head, bone.tail = start, end
+    side = name.rsplit(".",1)[-1]
+    if side in hand_models and name in hand_models[side].bones:
+        bone.align_roll(hand_models[side].dorsal)
+    if name.startswith("forearm."):
+        # Use local Z for an elbow bend towards the front of the body.
+        # With an inward-pointing hinge the app's preview pose swung the larger hand into the pocket.
+        bone.align_roll(Vector((-1 if side=="L" else 1,0,.03)))
     if parent:
         bone.parent = armature.edit_bones[parent]
         bone.use_connect = (bone.parent.tail - bone.head).length < .0001
@@ -818,13 +812,18 @@ def leg_weights(point):
 
 for obj, kind in parts:
     obj["wardrobe_slot"] = kind
+    for uv_layer in list(obj.data.uv_layers):
+        if uv_layer.name not in {"Hand UV","Strand UV"}:
+            obj.data.uv_layers.remove(uv_layer)
     modifier = obj.modifiers.new("Avatar skin", "ARMATURE")
     modifier.object = rig
     modifier.use_deform_preserve_volume = True
     groups = {name: obj.vertex_groups.new(name=name) for name in bones if name != "root"}
     for vertex in obj.data.vertices:
         point = obj.matrix_world @ vertex.co
-        if kind in {"body","sweater"} and abs(point.x) > .183 + .152*max(0,1.38-point.z) and .80 < point.z < 1.48:
+        if "hand_side" in obj:
+            weighted = hand_models[obj["hand_side"]].weights[vertex.index]
+        elif kind in {"body","sweater"} and abs(point.x) > .183 + .152*max(0,1.38-point.z) and .80 < point.z < 1.48:
             weighted = arm_weights(point)
         elif kind == "pants" or (kind == "body" and point.z < .995 and abs(point.x) < .188):
             weighted = leg_weights(point)
@@ -835,6 +834,23 @@ for obj, kind in parts:
         for name, weight in weighted:
             if weight > 0:
                 groups[name].add([vertex.index], weight/total, "REPLACE")
+
+# Smooth the hand contour, then retain the deformation loops and packed UVs in budget.
+for obj,_ in parts:
+    if "hand_side" not in obj:
+        continue
+    bpy.context.view_layer.objects.active = obj
+    subdiv = obj.modifiers.new("Rounded fingers", "SUBSURF")
+    subdiv.levels = 1
+    subdiv.uv_smooth = "PRESERVE_BOUNDARIES"
+    obj.modifiers.move(1,0)
+    bpy.ops.object.modifier_apply(modifier=subdiv.name)
+    simplify = obj.modifiers.new("Hand triangle budget", "DECIMATE")
+    simplify.ratio = .426
+    simplify.use_collapse_triangulate = True
+    obj.modifiers.move(1,0)
+    bpy.ops.object.modifier_apply(modifier=simplify.name)
+    restore_wrist_weights(obj,hand_models[obj["hand_side"]])
 
 # Correct normals after the footprint and hair lofts and explicitly select only the asset.
 bpy.ops.object.select_all(action="DESELECT")
@@ -856,7 +872,7 @@ assert tris < 50000, tris
 
 bpy.ops.export_scene.gltf(filepath=str(OUT/"person.glb"), export_format="GLB", use_selection=True,
                           export_yup=True, export_animations=False, export_all_influences=False,
-                          export_def_bones=True, export_extras=True, export_texcoords=False)
+                          export_def_bones=True, export_extras=True, export_texcoords=True, export_tangents=True)
 
 
 def aim(obj, point):
@@ -897,7 +913,7 @@ camera = bpy.data.objects.new("Turntable", cam_data)
 scene.collection.objects.link(camera)
 scene.camera = camera
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 9
+scene.cycles.samples = 8
 scene.cycles.use_denoising = True
 scene.render.resolution_x, scene.render.resolution_y = 1080, 810
 scene.render.resolution_percentage = 100
@@ -921,6 +937,8 @@ rig.select_set(True)
 bpy.context.view_layer.objects.active = rig
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"person.blend"))
+if os.environ.get("PERSON_HANDS_ONLY") == "1":
+    sys.exit(0)
 renders = OUT / "renders"
 renders.mkdir(exist_ok=True)
 for label, settings in {
