@@ -34,6 +34,23 @@ assert.ok(triangles > 0 && triangles < 50000, String(triangles));
 for (const slot of ['body', 'head', 'sweater', 'pants', 'shoes', 'bracelet', 'watch']) {
   assert.ok(slots.has(slot), 'Missing slot ' + slot);
 }
+for (const [slot, hand, direction] of [['bracelet', 'R', -1], ['watch', 'L', 1]]) {
+  const item = root.children.find(object => object.userData.wardrobe_slot === slot);
+  assert.ok(item, 'Missing accessory ' + slot);
+  const centre = new Box3().setFromObject(item, true).getCenter(new Vector3());
+  assert.ok(centre.x * direction > .23, slot + ' is on the wrong wrist');
+  item.traverse(primitive => {
+    if (!primitive.isSkinnedMesh) return;
+    const joint = primitive.skeleton.bones.findIndex(bone => bone.name.replace('.', '') === 'hand' + hand);
+    assert.notEqual(joint, -1);
+    const attributes = primitive.geometry.attributes;
+    for (let i = 0; i < attributes.skinIndex.count; i++) {
+      assert.equal(attributes.skinIndex.getX(i), joint, slot + ' has the wrong wrist weights');
+      assert.ok(Math.abs(attributes.skinWeight.getX(i) - 1) < .0001);
+    }
+  });
+}
+
 const bounds = new Box3().setFromObject(root, true);
 assert.ok(Math.abs(bounds.min.y) < .006 && bounds.max.y > 1.70 && bounds.max.y < 1.90,
   JSON.stringify(bounds));

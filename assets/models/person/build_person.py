@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 OUT = Path(os.environ.get("PERSON_OUTPUT", Path(__file__).parent))
 OUT.mkdir(exist_ok=True, parents=True)
@@ -30,19 +30,57 @@ def material(name, rgb, roughness, metal=0):
     return mat
 
 
-skin = material("Skin • warm neutral", (.39, .205, .133), .7)
-hair = material("Hair • dark brown", (.042, .023, .014), .77)
-cotton = material("Sweatshirt • washed black fleece", (.0090, .0095, .0120), .94)
-rib = material("Sweatshirt • rib knit", (.0064, .0069, .0082), .91)
+skin = material("Skin • warm neutral", (.285, .154, .087), .53)
+hair = material("Hair • dark brown", (.023, .012, .007), .58)
+cotton = material("Sweatshirt • washed black fleece", (.016, .0165, .019), .87)
+rib = material("Sweatshirt • rib knit", (.010, .0106, .012), .89)
 twill = material("Trousers • black woven twill", (.0069, .0065, .0070), .94)
 leather = material("Sneakers • warm white leather", (.86, .845, .79), .58)
-rubber = material("Sneakers • cream rubber", (.69, .674, .61), .8)
-lace = material("Sneakers • cotton laces", (.94, .91, .83), .85)
+rubber = material("Sneakers • cream rubber", (.58, .565, .52), .80)
+lace = material("Sneakers • cotton laces", (.91, .89, .85), .78)
 welt = material("Sneakers • seam and eyelets", (.57, .55, .50), .83)
 gold = material("Bracelet • warm gold", (.66, .36, .09), .28, .87)
-steel = material("Watch • brushed case", (.32, .34, .37), .33, .78)
+steel = material("Watch • black anodized case", (.035, .038, .041), .34, .68)
 glass = material("Watch • dark face", (.011, .018, .028), .20, .25)
 band = material("Watch • charcoal band", (.024, .025, .027), .78)
+pocket_shadow = material("Trousers • pocket lining", (.0022,.0022,.0025), .92)
+
+
+def micro_surface(mat, size, roughness, strength, distance, subsurface=0):
+    nodes = mat.node_tree.nodes
+    shader = nodes["Principled BSDF"]
+    coords = nodes.new("ShaderNodeTexCoord")
+    texture = nodes.new("ShaderNodeTexNoise")
+    texture.inputs["Scale"].default_value = size
+    mat.node_tree.links.new(coords.outputs["Object"], texture.inputs["Vector"])
+    remap = nodes.new("ShaderNodeMapRange")
+    remap.inputs["To Min"].default_value, remap.inputs["To Max"].default_value = roughness
+    mat.node_tree.links.new(texture.outputs["Fac"], remap.inputs["Value"])
+    mat.node_tree.links.new(remap.outputs["Result"], shader.inputs["Roughness"])
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = strength
+    bump.inputs["Distance"].default_value = distance
+    mat.node_tree.links.new(texture.outputs["Fac"], bump.inputs["Height"])
+    mat.node_tree.links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+    shader.inputs["Subsurface Weight"].default_value = subsurface
+    shader.inputs["Subsurface Scale"].default_value = .012
+
+
+def vertex_tint(obj, mat, name, colour_at):
+    nodes = mat.node_tree.nodes
+    attr = nodes.new("ShaderNodeVertexColor")
+    attr.layer_name = name
+    mat.node_tree.links.new(attr.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+    colours = obj.data.color_attributes.new(name=name, type="FLOAT_COLOR", domain="POINT")
+    obj.data.color_attributes.active_color = colours
+    for vertex in obj.data.vertices:
+        colours.data[vertex.index].color = colour_at(*vertex.co)
+
+
+micro_surface(skin, 480, (.45,.62), .14, .00028, .10)
+micro_surface(cotton, 350, (.76,.94), .28, .0006)
+micro_surface(rib, 450, (.78,.96), .25, .00048)
+micro_surface(leather, 280, (.50,.66), .18, .00025)
 
 
 def register(obj, mat):
@@ -66,7 +104,11 @@ def rings(name, profile, mat, sides=28, plane=None, crease=0):
             shape = 1 + crease * (math.sin(t * 3 + row * .65) + .5 * math.sin(t * 7 - row))
             if name in {"Sweatshirt torso", "Fleece sleeve", "Tapered trouser leg"}:
                 shape += .55*crease*math.sin(row*1.36+t*3.1)
-            u, v = rx * math.cos(t) * shape, ry * math.sin(t) * shape
+            angle_x, angle_y = math.cos(t), math.sin(t)
+            if name == "Cupsole":
+                angle_x = math.copysign(abs(angle_x)**.57, angle_x)
+                angle_y = math.copysign(abs(angle_y)**.57, angle_y)
+            u, v = rx * angle_x * shape, ry * angle_y * shape
             if plane is None:
                 vertices.append((cx + u, cy + v, cz))
             else:
@@ -161,11 +203,30 @@ bones = {"root": ((0, 0, 0), (0, 0, .13), None),
          "chest": (CHEST, NECK, "spine"),
          "neck": (NECK, (0, -.004, 1.594), "chest"),
          "head": ((0, -.004, 1.594), (0, .018, 1.775), "neck")}
+def arm_offset(z):
+    """Spread the upper arm, then carry the hand away from the hip and forward."""
+    distal = min(1, max(0, (1.44-z)/.48))
+    return (.057*distal, -.034*distal**1.65)
+
+
+def arm_shift_point(point):
+    x,y,z = point
+    lateral, forward = arm_offset(z)
+    return (x+math.copysign(lateral,x), y+forward, z)
+
+
+def shift_arm(obj):
+    for vertex in obj.data.vertices:
+        vertex.co = arm_shift_point(vertex.co)
+    return obj
+
+
 for sign, side in SIDES:
     shoulder = (sign * .190, .011, 1.45)
     elbow = (sign * .238, .010, 1.19)
     wrist = (sign * .255, -.012, .964)
     fingers = (sign * .257, -.023, .858)
+    shoulder, elbow, wrist, fingers = map(arm_shift_point, (shoulder, elbow, wrist, fingers))
     thigh = (sign * .107, .013, .911)
     knee = (sign * .115, -.017, .505)
     ankle = (sign * .125, .012, .092)
@@ -183,21 +244,24 @@ for sign, side in SIDES:
 
 def limb(name, side, rows, mat, sides=24, crease=0):
     sign = 1 if side == "L" else -1
-    return rings(name, [((sign * x, y, z), w, d) for z, x, y, w, d in rows],
-                 mat, sides=sides, crease=crease)
+    obj = rings(name, [((sign * x, y, z), w, d) for z, x, y, w, d in rows],
+                mat, sides=sides, crease=crease)
+    if name in {"Arm", "Fleece sleeve", "Knit cuff", "Watch strap"}:
+        shift_arm(obj)
+    return obj
 
 
 body = [rings("Anatomical torso", profile([
     (.831, .024, .093, .070), (.866, .024, .145, .096), (.93, .019, .163, .105),
     (1.01, .019, .153, .096), (1.12, .016, .157, .095), (1.24, .011, .175, .106),
-    (1.34, .011, .185, .111), (1.425, .015, .185, .096), (1.473, .014, .154, .075),
-    (1.499, .013, .088, .055), (1.525, .012, .052, .047), (1.585, .005, .048, .044),
+    (1.34, .011, .171, .099), (1.416, .013, .153, .081), (1.458, .010, .122, .069),
+    (1.487, .010, .067, .055), (1.525, .008, .061, .053), (1.585, .005, .059, .051),
 ]), skin)]
 sweater = [rings("Sweatshirt torso", profile([
     (.949, .016, .161, .107), (.969, .012, .173, .112), (.988, .009, .185, .122),
     (1.047, .012, .183, .113), (1.087, .014, .177, .114), (1.15, .010, .183, .121),
     (1.23, .007, .192, .125), (1.32, .008, .206, .131), (1.40, .011, .216, .123),
-    (1.449, .016, .205, .102), (1.477, .014, .159, .087), (1.510, .008, .073, .061),
+    (1.443, .011, .188, .102), (1.469, .008, .146, .079), (1.495, .008, .079, .068),
 ]), cotton, sides=48, crease=.041)]
 pants = [rings("Trousers seat and waistband", profile([
     (.784, .023, .107, .053), (.827, .022, .169, .099), (.888, .020, .182, .110),
@@ -206,10 +270,10 @@ pants = [rings("Trousers seat and waistband", profile([
 shoes, hands, trim = [], [], []
 for sign, side in SIDES:
     body.extend([
-        limb("Arm", side, [(.951,.255,-.011,.024,.025),(1.01,.254,-.001,.031,.031),
-                           (1.11,.247,.006,.042,.039),(1.20,.234,.010,.043,.043),
-                           (1.30,.222,.011,.049,.047),(1.42,.183,.013,.051,.046),
-                           (1.452,.175,.013,.048,.039)], skin),
+        limb("Arm", side, [(.951,.255,-.011,.021,.023),(1.01,.253,-.003,.025,.025),
+                           (1.11,.244,.007,.028,.028),(1.20,.238,.010,.032,.032),
+                           (1.30,.221,.010,.035,.035),(1.406,.176,.013,.038,.035),
+                           (1.432,.151,.013,.034,.032)], skin),
         limb("Leg", side, [(.058,.126,.009,.027,.028),(.15,.124,.010,.035,.036),
                            (.28,.122,.021,.041,.043),(.40,.118,.014,.049,.043),
                            (.50,.115,-.009,.052,.051),(.64,.111,.012,.061,.065),
@@ -218,58 +282,78 @@ for sign, side in SIDES:
         ellipsoid("Foot", (sign*.135,-.068,.035), (.038,.093,.023), skin),
     ])
     sweater.append(limb("Fleece sleeve", side, [
-        (.969,.255,-.011,.032,.032),(.988,.254,-.006,.038,.038),(1.009,.253,-.003,.046,.043),
-        (1.041,.248,-.001,.045,.043),(1.079,.248,.009,.05,.047),(1.14,.244,.008,.055,.054),
-        (1.193,.240,.011,.057,.054),(1.224,.233,.013,.052,.057),(1.268,.226,.012,.057,.058),
-        (1.342,.213,.009,.067,.063),(1.402,.202,.014,.073,.073),
-        (1.443,.188,.017,.062,.061),(1.464,.176,.017,.055,.054),(1.478,.160,.016,.043,.045),
+        (.968,.255,-.011,.034,.033),(.988,.254,-.006,.040,.039),(1.002,.253,-.004,.049,.043),
+        (1.016,.251,-.002,.043,.039),(1.032,.250,0,.048,.043),(1.053,.249,.005,.044,.042),
+        (1.083,.248,.009,.046,.045),(1.14,.244,.008,.048,.048),
+        (1.172,.241,.010,.045,.046),(1.198,.240,.011,.050,.052),
+        (1.218,.235,.013,.047,.048),(1.25,.230,.012,.050,.052),(1.29,.222,.012,.055,.054),
+        (1.342,.205,.009,.060,.058),(1.393,.193,.012,.061,.061),
+        (1.426,.174,.014,.056,.051),(1.452,.157,.017,.054,.048),(1.467,.147,.016,.043,.039),
     ], cotton, sides=32, crease=.055))
     trim.append(limb("Knit cuff", side, [(.955,.256,-.012,.031,.031),(.964,.256,-.012,.033,.033),
                                         (.988,.254,-.007,.036,.036),(.996,.254,-.006,.034,.035)],
-                     rib, sides=36, crease=.013))
+                     rib, sides=56, crease=.013))
     pants.append(limb("Tapered trouser leg", side, [
-        (.080,.126,.009,.046,.049),(.108,.125,.006,.052,.049),(.132,.124,.012,.048,.045),
-        (.15,.124,.008,.051,.047),(.179,.123,.014,.048,.051),(.218,.122,.018,.051,.052),
+        (.081,.126,.009,.043,.045),(.105,.125,.005,.052,.050),(.121,.124,.012,.046,.044),
+        (.148,.124,.008,.049,.048),(.179,.123,.014,.047,.048),(.218,.122,.018,.049,.050),
         (.31,.119,.025,.057,.058),(.403,.116,.013,.061,.058),(.482,.114,-.014,.063,.057),
         (.511,.114,-.008,.061,.063),(.548,.112,.003,.064,.064),(.611,.110,.012,.073,.073),
         (.695,.107,.021,.078,.083),(.769,.102,.021,.085,.092),(.837,.099,.022,.091,.097),
         (.922,.090,.020,.088,.091),
     ], twill, sides=36, crease=.056))
-    # Hands are modeled in a loose resting pose with distinct tapered fingers.
-    hand = [ellipsoid("Palm", (sign*.257,-.016,.917), (.026,.034,.047), skin)]
-    for i in range(4):
-        y = -.044 + i*.0175
-        length = [.047,.052,.047,.038][i]
-        d = .0070 - .00030*i
+    # A broad palm tapers into four gently flexed fingers in a fan.
+    hand = [ellipsoid("Palm", (sign*.255,-.014,.927), (.022,.045,.042), skin)]
+    for index, length in enumerate((.056,.064,.061,.051)):
+        y = -.048 + index*.023
+        radius = .0100 - .00055*index
+        root = .918 - .0015*index
         hand.append(rings("Finger", [
-            ((sign*.254,y-.005,.906-length),d*.35,d*.45),
-            ((sign*.263,y-.003,.913-length),d*.84,d*.85),
-            ((sign*.269,y,.922-length*.55),d,d),
-            ((sign*.267,y,.909),d*1.06,d),
-        ], skin, sides=12))
+            ((sign*.242,y-.009,root-length),radius*.43,radius*.48),
+            ((sign*.244,y-.007,root-length+.005),radius*.77,radius*.82),
+            ((sign*.251,y-.003,root-length*.66),radius*.83,radius*.83),
+            ((sign*.258,y,root-length*.32),radius*.91,radius*.92),
+            ((sign*.258,y,root+.006),radius,radius),
+        ], skin, sides=14))
     hand.append(rings("Thumb", [
-        ((sign*.235,-.052,.885),.004,.005),
-        ((sign*.232,-.053,.894),.009,.008),
-        ((sign*.235,-.042,.914),.010,.010),
-        ((sign*.248,-.029,.940),.012,.012),
-    ], skin, sides=14))
-    hands.extend(hand)
+        ((sign*.227,-.071,.882),.005,.006),((sign*.225,-.069,.892),.009,.009),
+        ((sign*.230,-.058,.913),.011,.012),((sign*.245,-.042,.944),.012,.014),
+    ], skin, sides=16))
+    for piece in hand:
+        bpy.context.view_layer.objects.active = piece
+        bpy.ops.object.select_all(action="DESELECT")
+        piece.select_set(True)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        hands.append(shift_arm(piece))
 
     # Footprint tapers through the instep and broadens around the toe box.
     def shoe_contours(rows):
         return [((sign*.130 - sign*.19*(y+.01), y, z), w, h) for y,z,w,h in rows]
     # y decreases from heel toward toe, making the X/Z ring normal point down the shoe.
     plane = (Vector((1, 0, 0)), Vector((0, 0, 1)))
-    shoes.append(rings("Outsole", shoe_contours([
-        (.066,.013,.024,.007),(.056,.013,.041,.011),(.025,.013,.045,.013),
-        (-.030,.013,.046,.013),(-.084,.014,.051,.014),(-.142,.016,.056,.014),
-        (-.182,.018,.046,.014),(-.199,.020,.030,.013),(-.207,.024,.009,.009),
-    ]), rubber, sides=40, plane=plane))
+    shoes.append(rings("Cupsole", shoe_contours([
+        (.071,.015,.023,.009),(.059,.015,.043,.013),(.025,.015,.046,.015),
+        (-.030,.015,.047,.015),(-.084,.015,.051,.015),(-.142,.016,.055,.016),
+        (-.182,.020,.046,.014),(-.201,.024,.029,.012),(-.207,.026,.009,.008),
+    ]), rubber, sides=32, plane=plane))
     shoes.append(rings("Suede-lined leather upper", shoe_contours([
-        (.061,.043,.024,.025),(.046,.045,.041,.035),(.016,.046,.044,.039),
+        (.063,.046,.025,.022),(.050,.049,.040,.029),(.016,.050,.043,.035),
         (-.025,.049,.045,.041),(-.065,.042,.047,.035),(-.105,.037,.051,.030),
         (-.151,.034,.053,.026),(-.183,.032,.044,.024),(-.204,.030,.016,.016),
-    ]), leather, sides=40, plane=plane))
+    ]), leather, sides=32, plane=plane))
+    heel = sign*.117
+    shoes.append(rings("Heel tab", [((heel,.061,.048),.020,.004),
+        ((heel,.066,.063),.022,.006),((heel,.061,.076),.018,.008)], leather, sides=16))
+    for face_sign in (-1,1):
+        seam = []
+        widths = [(.054,.039),(.017,.045),(-.030,.047),(-.084,.051),(-.142,.054),(-.178,.046)]
+        for y,w in widths:
+            centre = sign*(.130-.19*(y+.01))
+            seam.append((centre+face_sign*w,y,.024+.002*max(0,-y/.18)))
+        shoes.append(tube("Cupsole molded channel", seam, .0010, welt))
+        scuff_y = -.157
+        centre = sign*(.130-.19*(scuff_y+.01))
+        shoes.append(tube("Toe side scuff", [(centre+face_sign*.050,scuff_y,.025),
+            (centre+face_sign*.049,scuff_y-.008,.0245),(centre+face_sign*.047,scuff_y-.014,.024)], .0007, welt))
     # A U-shaped seam traces the toe box over the leather rather than the sole.
     toe_seam = []
     for index in range(21):
@@ -285,22 +369,24 @@ for sign, side in SIDES:
     for i in range(5):
         y = -.043-i*.012
         x = sign*(.130 - .19*(y+.01))
-        z = .084-i*.004
+        z = .094-i*.004
         shoes.append(tube("Lace", [(x-.025,y,z-.006),(x-.011,y-.002,z),
-                                    (x+.008,y-.004,z),(x+.024,y-.009,z-.007)], .0024, lace))
+                                    (x+.008,y-.007,z+.0007),(x+.024,y-.012,z-.006)], .0024, lace))
         for dx in [-.025, .024]:
-            shoes.append(ellipsoid("Eyelet", (x+dx,y,z-.006), (.004,.004,.002), welt, 12))
+            shoes.append(ellipsoid("Eyelet", (x+dx,y,z-.006), (.003,.003,.0015), welt, 10))
     x = sign*.137
-    shoes.append(tube("Lace loop", [(x+.003,-.035,.086),(x+.029,-.023,.096),
+    shoes.append(tube("Lace loop", [(x+.003,-.035,.092),(x+.029,-.023,.104),
                                     (x+.037,-.034,.090),(x+.016,-.040,.086),(x+.003,-.035,.086)],
                       .0020, lace))
-    shoes.append(tube("Lace loop", [(x,-.035,.086),(x-.026,-.021,.096),
+    shoes.append(tube("Lace loop", [(x,-.035,.092),(x-.026,-.021,.103),
                                     (x-.035,-.035,.090),(x-.010,-.040,.087),(x,-.035,.086)],
                       .0020, lace))
 
-body_mesh = unite("Body", body + hands, .0070, .085)
+body_mesh = unite("Anatomy", body, .0066, .068)
+hand_mesh = unite("Relaxed hands", hands, .0027, .137)
+body_mesh = join("Body", [body_mesh, hand_mesh])
 parts.append((body_mesh, "body"))
-sweater_mesh = unite("Sweatshirt fleece", sweater, .0065, .12)
+sweater_mesh = unite("Sweatshirt fleece", sweater, .0062, .086)
 for vert in sweater_mesh.data.vertices:
     x,y,z = vert.co
     # Diagonal drape gathers slightly above the front waistband and at the elbows.
@@ -311,19 +397,67 @@ for vert in sweater_mesh.data.vertices:
     if abs(x) > .201 and 1.02 < z < 1.24:
         cuff_weight = math.exp(-((z-1.10)/.077)**2)
         vert.co.y += .0038*cuff_weight*math.sin(119*z+27*x)
+def on_surface(obj, points, offset):
+    outline = []
+    for point in points:
+        found, surface, normal, _ = obj.closest_point_on_mesh(point)
+        if found:
+            outline.append(surface + normal*offset)
+    return outline
+
+
+def fabric_tint(x,y,z):
+    mottling = .82 + .22*(.5+.5*math.sin(1087*x + 487*y + 829*z)*math.cos(652*z-217*y))
+    return (.016*mottling,.0165*mottling,.019*mottling,1)
+
+
+vertex_tint(sweater_mesh, cotton, "Heather", fabric_tint)
+for sign, _ in SIDES:
+    for back in (-1,1):
+        seam = on_surface(sweater_mesh, [
+            (sign*.068,back*.053,1.493),(sign*.102,back*.074,1.470),
+            (sign*.140,back*.089,1.435),(sign*.176,back*.092,1.398),
+            (sign*.203,back*.090,1.352),(sign*.220,back*.059,1.310),
+        ], .0006)
+        trim.append(tube("Raglan stitched seam", seam, .0011, rib))
+
+pocket_outline = on_surface(sweater_mesh, [
+    (.262,-.010,1.335),(.264,-.044,1.335),(.266,-.049,1.277),
+    (.272,-.021,1.263),(.276,.008,1.274),(.269,.013,1.334),
+], .0019)
+patch = bpy.data.meshes.new("Left sleeve patch pocket")
+patch.from_pydata(pocket_outline, [], [tuple(range(len(pocket_outline)))])
+patch.update()
+pocket_obj = bpy.data.objects.new("Left sleeve patch pocket", patch)
+bpy.context.collection.objects.link(pocket_obj)
+trim.append(register(pocket_obj, rib))
+trim.append(tube("Left sleeve pocket stitching", pocket_outline, .0012, rib, cyclic=True))
+
 hem = rings("Rib-knit hem", profile([
-    (.948,.014,.164,.104),(.955,.013,.168,.108),(.978,.011,.174,.113),(.982,.011,.172,.113),
+    (.943,.014,.166,.109),(.948,.013,.172,.112),(.978,.011,.178,.118),(.984,.011,.176,.117),
 ]), rib, sides=60, crease=.025)
 collar = []
 for i in range(72):
     t = i*math.tau/72
-    collar.append((.067*math.cos(t), .008+.056*math.sin(t), 1.511+.011*min(0,math.sin(t))))
-trim.extend([hem, tube("Crewneck rib", collar, .0047, rib, cyclic=True)])
+    knit = 1+.024*math.cos(i*math.pi)
+    collar.append((.074*math.cos(t)*knit, .008+.063*math.sin(t)*knit, 1.501+.010*min(0,math.sin(t))))
+trim.extend([hem, tube("Crewneck rib", collar, .0068, rib, cyclic=True)])
+# Keep rest-pose skin inside the sleeve volume, including the seam under the arms.
+for vent in body_mesh.data.vertices:
+    x,y,z = vent.co
+    upper_arm = abs(x) > .155 and .977 < z < 1.465
+    shoulder = abs(x) > .092 and 1.425 < z < 1.49
+    if upper_arm or shoulder:
+        found, surface, normal, _ = sweater_mesh.closest_point_on_mesh(vent.co)
+        if found:
+            separation = (vent.co-surface).dot(normal)
+            if separation > -.009:
+                vent.co -= normal*(separation+.009)
 parts.append((join("Sweatshirt", [sweater_mesh] + trim), "sweater"))
-pants_mesh = unite("Trousers", pants, .0060, .12)
+pants_mesh = unite("Trousers", pants, .0060, .112)
 # Preserve a few millimetres of skin-to-garment clearance even where folds pinch in.
 for vert in body_mesh.data.vertices:
-    if .135 < vert.co.z < .925 and abs(vert.co.x) < .188:
+    if .135 < vert.co.z < .984 and abs(vert.co.x) < .192:
         # An inset under the knee stays inside the concave cloth even across a coarse triangle.
         if .32 < vert.co.z < .65:
             influence = math.sin(math.pi*(vert.co.z-.32)/.33)**2
@@ -333,27 +467,56 @@ for vert in body_mesh.data.vertices:
         found, surface, normal, _ = pants_mesh.closest_point_on_mesh(vert.co)
         if found:
             clearance = (vert.co-surface).dot(normal)
-            if clearance > -.005:
-                vert.co -= normal*(clearance+.005)
+            clearance_margin = .020 if vert.co.z > .860 else .006
+            if clearance > -clearance_margin:
+                vert.co -= normal*(clearance+clearance_margin)
 for sign, side in SIDES:
-    # Tone-on-tone topstitched pocket and tapered outer seam.
-    path = [(sign*.156,-.043,.977),(sign*.155,-.067,.948),(sign*.156,-.081,.921),
-            (sign*.156,-.087,.901)]
-    pocket = []
-    for point in path:
-        found, surface, normal, _ = pants_mesh.closest_point_on_mesh(point)
-        if found:
-            pocket.append(tuple(surface + normal*.0007))
-    parts.append((tube("Trousers pocket " + side, pocket, .0009, rib), "pants"))
+    path = [(sign*.151,-.050,.961),(sign*.155,-.060,.944),(sign*.157,-.074,.926),
+            (sign*.156,-.081,.902),(sign*.150,-.084,.890)]
+    pocket = on_surface(pants_mesh, path, .0010)
+    found, centre, normal, _ = pants_mesh.closest_point_on_mesh(Vector(path[2]))
+    if not found:
+        raise RuntimeError("Pocket position is outside the trouser mesh")
+    span = (pocket[0]-pocket[-1]).normalized()
+    across = span.cross(normal).normalized()
+    inward = across.cross(span).normalized()
+    if inward.dot(normal) < 0:
+        inward.negate()
+    rotation = Matrix((across, inward, span)).transposed()
+    cutter = ellipsoid("Pocket cavity cutter", centre+.001*normal, (.0065,.014,.033), pocket_shadow, 24)
+    cutter.rotation_euler = rotation.to_euler()
+    bpy.context.view_layer.objects.active = pants_mesh
+    cut = pants_mesh.modifiers.new("Recessed side-pocket opening "+side, "BOOLEAN")
+    cut.operation, cut.solver, cut.object = "DIFFERENCE", "EXACT", cutter
+    pocket_material = pants_mesh.data.materials.find(pocket_shadow.name)
+    if pocket_material == -1:
+        pants_mesh.data.materials.append(pocket_shadow)
+    cut.material_mode = "TRANSFER"
+    bpy.ops.object.modifier_apply(modifier=cut.name)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+    welt_path = on_surface(pants_mesh, [(x+sign*.005,y-.003,z) for x,y,z in path], .0019)
+    parts.append((tube("Pocket welt " + side, welt_path, .00145, twill), "pants"))
 parts.append((pants_mesh, "pants"))
 parts.append((join("Sneakers", shoes), "shoes"))
 
-neck_head = rings("Neutral head", profile([
-    (1.546,.003,.038,.039),(1.555,-.008,.051,.054),(1.575,-.004,.064,.063),
-    (1.605,.001,.073,.071),(1.641,.009,.078,.074),(1.674,.015,.079,.077),
+def subdivide_profile(rows):
+    """Smooth the cheek-to-jaw transition before the face is sculpted."""
+    fitted = []
+    for index in range(len(rows)-1):
+        a,b,c,d = (rows[max(0,index-1)],rows[index],rows[index+1],rows[min(index+2,len(rows)-1)])
+        fitted.append(b)
+        fitted.append(tuple((9*(v+w)-u-x)/16 for u,v,w,x in zip(a,b,c,d)))
+    return fitted+[rows[-1]]
+
+
+neck_head = rings("Head silhouette", profile(subdivide_profile([
+    (1.551,-.009,.037,.040),(1.559,-.010,.048,.051),(1.571,-.005,.061,.058),
+    (1.585,-.001,.068,.065),(1.601,.002,.074,.069),(1.617,.002,.081,.073),
+    (1.631,.006,.079,.075),(1.643,.008,.079,.076),(1.652,.010,.078,.075),
+    (1.666,.010,.079,.077),(1.681,.014,.079,.077),
     (1.708,.018,.073,.073),(1.738,.023,.057,.057),(1.754,.023,.032,.037),
     (1.759,.022,.008,.009),
-]), skin, sides=48)
+])), skin, sides=64)
 # Shape the brows, orbital sockets, cheekbones and jaw in the surface itself.
 def gaussian(value, centre, radius):
     return math.exp(-((value-centre)/radius)**2)
@@ -365,60 +528,118 @@ for vertex in neck_head.data.vertices:
     orbital = gaussian(abs(x),.031,.017)*gaussian(z,1.645,.012)
     cheek = gaussian(abs(x),.047,.024)*gaussian(z,1.616,.021)
     brow_ridge = gaussian(abs(x),.028,.027)*gaussian(z,1.662,.009)
-    vertex.co.y += front*(.013*orbital-.009*cheek-.005*brow_ridge)
+    nasolabial = gaussian(abs(x),.024,.014)*gaussian(z,1.605,.012)
+    temple = gaussian(abs(x),.067,.012)*gaussian(z,1.650,.017)
+    jaw = gaussian(abs(x),.038,.025)*gaussian(z,1.575,.014)
+    vertex.co.y += front*(.014*orbital-.014*cheek-.008*brow_ridge+.003*nasolabial+.004*temple-.003*jaw)
 
 head_details = [neck_head]
 for sign, side in SIDES:
     ear = ellipsoid("Ear " + side, (sign*.074,.010,1.625), (.012,.018,.025), skin)
     ear.rotation_euler.y = sign*-.12
     head_details.append(ear)
+ear_details = []
+for sign, side in SIDES:
+    ear_details.append(tube("Ear helix " + side, [
+        (sign*.082,.003,1.611),(sign*.085,-.001,1.627),(sign*.084,.002,1.639),
+        (sign*.083,.012,1.646),(sign*.085,.022,1.639),(sign*.086,.025,1.626),
+        (sign*.085,.017,1.615),(sign*.082,.010,1.607),
+    ], .0022, skin))
 head_details.append(rings("Nose bridge and tip", profile([
-    (1.607,-.072,.008,.009),(1.612,-.070,.015,.017),
-    (1.620,-.071,.013,.022),(1.628,-.069,.010,.018),
-    (1.642,-.064,.008,.013),(1.653,-.059,.010,.009),
+    (1.607,-.075,.009,.009),(1.611,-.075,.014,.016),
+    (1.617,-.075,.014,.019),(1.627,-.072,.010,.019),
+    (1.639,-.066,.009,.018),(1.651,-.061,.010,.013),(1.658,-.059,.011,.008),
 ]), skin, sides=24))
-head_details.append(ellipsoid("Chin", (0,-.048,1.573), (.034,.023,.018), skin))
-head_details.append(ellipsoid("Mouth contour", (0,-.057,1.600), (.029,.014,.015), skin))
-head = unite("Head", head_details, .0039, .25)
+head_details.append(ellipsoid("Chin", (0,-.048,1.568), (.029,.016,.014), skin))
+head_details.append(ellipsoid("Mouth contour", (0,-.058,1.598), (.025,.011,.013), skin))
+head = unite("Head", head_details, .0034, .187)
 head_colour = material("Skin • face and stubble", (1,1,1), .72)
-nodes = head_colour.node_tree.nodes
-attr = nodes.new("ShaderNodeVertexColor")
-attr.layer_name = "Complexion"
-head_colour.node_tree.links.new(attr.outputs["Color"], nodes["Principled BSDF"].inputs["Base Color"])
+micro_surface(head_colour, 620, (.44,.62), .15, .00027, .13)
 head.data.materials.clear()
 head.data.materials.append(head_colour)
-colours = head.data.color_attributes.new(name="Complexion", type="FLOAT_COLOR", domain="POINT")
-head.data.color_attributes.active_color = colours
-for vertex in head.data.vertices:
-    x,y,z = vertex.co
-    jaw = gaussian(z,1.581,.017)*min(1,max(0,(-y+.009)*22))
-    upper_lip = gaussian(z,1.610,.005)*gaussian(x,0,.025)*min(1,max(0,(-y-.042)*50))
-    texture = .5 + .5*math.sin(973*x + 829*y)*math.cos(z*857+x*103)
-    tint = (jaw*.34+upper_lip*.23)*(.53+.47*texture)
-    colours.data[vertex.index].color = (.39*(1-tint),.205*(1-.81*tint),.133*(1-.38*tint),1)
+
+
+def complexion(x,y,z):
+    front = min(1,max(0,(-y+.012)*29))
+    beard = gaussian(z,1.573+.025*(abs(x)/.077)**1.5,.019)*front
+    moustache = gaussian(z,1.607,.0044)*gaussian(x,0,.022)*front
+    spots = .54+.46*math.sin(1619*x+1059*y)*math.cos(z*1093+x*839)
+    tint = (.35*beard+.29*moustache)*(.50+.50*spots)
+    cheek = gaussian(abs(x),.054,.016)*gaussian(z,1.617,.025)*front
+    brow_height = 1.662 - .28*(abs(x)-.031)**2
+    brow_mask = math.exp(-((z-brow_height)/.0038)**2)
+    brow_mask *= min(1,max(0,(abs(x)-.013)*550),max(0,(.055-abs(x))*520))*front
+    shade = min(.85,brow_mask*(.67+.24*spots))
+    return ((.266*(1-tint)+.021*cheek)*(1-shade),
+            .150*(1-.93*tint)*(1-shade),.086*(1-.64*tint)*(1-shade),1)
+
+
+vertex_tint(head, head_colour, "Complexion", complexion)
 parts.append((head, "head"))
 
-eye_white = material("Eyes • ivory sclera", (.55,.46,.38), .36)
-iris = material("Eyes • deep brown", (.075,.042,.024), .31)
+eye_white = material("Eyes • ivory sclera", (.34,.285,.23), .43)
+iris = material("Eyes • deep brown", (.027,.012,.006), .37)
 pupil = material("Eyes • pupil", (.008,.006,.004), .21)
 lid = material("Eyes • eyelid shadow", (.27,.119,.078), .78)
-lip = material("Lips • muted rose", (.37,.123,.091), .72)
-lip_edge = material("Lips • crease", (.19,.055,.039), .84)
-facial = []
+lip = material("Lips • muted rose", (.292,.109,.071), .64)
+lip_edge = material("Lips • crease", (.155,.056,.033), .84)
+facial = list(ear_details)
 for sign, side in SIDES:
     x = sign*.031
-    eye = ellipsoid("Eye " + side, (x,-.051,1.645), (.0133,.010,.0052), eye_white, 16)
+    eye = ellipsoid("Eye " + side, (x,-.048,1.644), (.0128,.0105,.0043), eye_white, 16)
     eye.rotation_euler.z = sign*.16
     facial.append(eye)
-    facial.append(ellipsoid("Iris " + side, (x,-.0606,1.645), (.0055,.0013,.0046), iris, 14))
-    facial.append(ellipsoid("Pupil " + side, (x,-.06165,1.645), (.0028,.0008,.003), pupil, 12))
-    facial.append(tube("Upper eyelid " + side, [(x-.013,-.055,1.644),(x-.007,-.059,1.649),
-                  (x,-.061,1.6505),(x+.007,-.059,1.650),(x+.013,-.055,1.646)], .00155, lid))
-    facial.append(tube("Brow " + side, [(sign*.014,-.0615,1.659),(sign*.022,-.063,1.662),
-                  (sign*.033,-.059,1.664),(sign*.045,-.054,1.662),(sign*.053,-.049,1.658)], .0028, hair))
-facial.append(ellipsoid("Lower lip", (0,-.070,1.595), (.020,.0047,.0045), lip, 18))
-facial.append(tube("Mouth line", [(-.025,-.065,1.600),(-.015,-.0704,1.600),(-.006,-.073,1.599),
-                 (0,-.0737,1.600),(.008,-.072,1.599),(.016,-.0704,1.600),(.025,-.065,1.601)], .0013, lip_edge))
+    facial.append(ellipsoid("Iris " + side, (x,-.0586,1.644), (.0058,.0018,.0045), iris, 14))
+    facial.append(ellipsoid("Pupil " + side, (x,-.0601,1.644), (.0031,.0009,.0029), pupil, 12))
+    facial.append(tube("Upper eyelid " + side, [(x-.014,-.051,1.643),(x-.008,-.057,1.648),
+                  (x,-.059,1.649),(x+.007,-.057,1.6475),(x+.014,-.052,1.643)], .0017, lid))
+    facial.append(tube("Lower eyelid " + side, [(x-.014,-.051,1.643),(x-.006,-.057,1.640),
+                  (x,-.059,1.640),(x+.009,-.055,1.641),(x+.014,-.052,1.643)], .0017, skin))
+    brow = []
+    for i in range(21):
+        fraction = i/20
+        bx = sign*(.014+.038*fraction)
+        bz = 1.660 + .0022*math.sin(fraction*math.pi)-.0035*fraction
+        by = -.067+.018*fraction*fraction
+        brow.append((bx,by,bz))
+    # Thin tapered brow hairs at the contour rather than a raised solid bar.
+    for i in range(1,len(brow)-1):
+        x,y,z = brow[i]
+        facial.append(tube("Brow hair", [(x,y,z-.0018),
+                    (x+sign*.0012,y-.0004,z+.0002),(x+sign*.0021,y,z+.0015)], .00047, hair))
+    facial.append(ellipsoid("Nostril " + side, (sign*.0085,-.085,1.610),
+        (.0037,.0018,.0016), lid, 10))
+
+
+def lip_patch(name, upper, mat):
+    vertices, faces = [], []
+    for i in range(25):
+        t = -1 + i/12
+        x = .024*t
+        fullness = max(0,1-t*t)
+        y = -.069-.0057*fullness
+        seam = 1.597 + .0012*t + .0013*abs(t)**2
+        bow = 1-.32*math.exp(-(t/.19)**2)
+        for row in (0,.33,.66,1):
+            depth = .0020*math.sin(row*math.pi)*fullness
+            z = seam + row*(.0044*bow if upper else -.0054)*fullness
+            vertices.append((x,y-depth+.0028*row*fullness,z))
+        if i:
+            for row in range(3):
+                a = 4*(i-1)+row
+                faces.append((a,a+4,a+5,a+1))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return register(obj, mat)
+
+
+facial.append(lip_patch("Cupid bow", True, lip))
+facial.append(lip_patch("Lower lip", False, lip))
+facial.append(tube("Lip closure", [(-.023,-.069,1.597),(-.014,-.073,1.597),(-.006,-.075,1.597),
+                 (0,-.0758,1.597),(.008,-.075,1.598),(.016,-.073,1.599),(.023,-.069,1.599)], .00085, lip_edge))
 parts.append((join("Face details", facial), "head"))
 
 # Sculpted asymmetrical hair cap follows the visible side and back coverage.
@@ -429,12 +650,13 @@ for row in range(steps):
         t = col * math.tau / around
         front = max(0, -math.sin(t))
         back = max(0, math.sin(t))
-        end = 1.45 + .70 * back - .55 * front + .23 * max(0,-math.cos(t))*front + .11 * math.cos(t*3)
+        end = 1.71 + .42*back - .91*front + .58*max(0,-math.cos(t))*front + .095*math.cos(t*3)
         angle = .025 + (end-.025)*row/(steps-1)
-        w = 1 + .045*math.sin(7*t+row*.27) + .028*math.cos(13*t-row*.4)
+        w = 1 + .024*math.sin(9*t+row*.35) + .019*math.cos(14*t-row*.48)
+        w += .024*math.cos(23*t + math.sin(row*.22)*2.0)
         cap_vertices.append((.081*math.sin(angle)*math.cos(t)*w,
-                             .020+.088*math.sin(angle)*math.sin(t)*w,
-                             1.669+.105*math.cos(angle)*w))
+                             .024+.091*math.sin(angle)*math.sin(t)*w,
+                             1.665+.119*math.cos(angle)*w))
         if row:
             a, b = (row-1)*around+col, (row-1)*around+(col+1)%around
             cap_faces.append((a,b,b+around,a+around))
@@ -450,15 +672,24 @@ for centre, shape, turn in [
     ((-.033,-.037,1.741),(.052,.039,.033),-.30),
     ((-.053,-.056,1.713),(.044,.026,.026),-.51),
     ((-.063,-.064,1.687),(.026,.018,.019),-.57),
-    ((-.059,-.071,1.674),(.019,.017,.014),.52),
+    ((-.062,-.074,1.663),(.016,.014,.022),.53),
     ((.023,-.019,1.758),(.051,.038,.024),.37),
     ((.050,.002,1.726),(.033,.043,.029),.40),
 ]:
     lock = ellipsoid("Swept wave", centre, shape, hair, 16)
     lock.rotation_euler.y = turn
     hair_masses.append(lock)
-hair_sculpt = unite("Hair", hair_masses, .0032, .13)
+hair_sculpt = unite("Hair", hair_masses, .0030, .10)
+micro_surface(hair, 240, (.47,.65), .2, .0003)
 parts.append((hair_sculpt, "head"))
+# Scale the face about its crown to a 24.5 cm chin-to-crown fit while preserving standing height.
+head_origin = 1.786
+for obj, slot in parts:
+    if slot == "head":
+        for vertex in obj.data.vertices:
+            vertex.co.x *= 1.11
+            vertex.co.y *= 1.055
+            vertex.co.z = head_origin + (vertex.co.z-head_origin)*1.033
 
 bracelet = []
 for index in range(18):
@@ -468,8 +699,8 @@ for index in range(18):
     vertical = Vector((0, 0, 1))
     centre = Vector((-.255, -.013, .936)) + radial*.027
     plane_vector = vertical*.76 + radial*(.65 if index%2 else -.65)
-    coords = [tuple(centre + tangent*(.0061*math.cos(i*math.tau/16)) +
-                    plane_vector*(.0031*math.sin(i*math.tau/16))) for i in range(16)]
+    coords = [arm_shift_point(centre + tangent*(.0061*math.cos(i*math.tau/12)) +
+                    plane_vector*(.0031*math.sin(i*math.tau/12))) for i in range(12)]
     bracelet.append(tube("Gold link", coords, .0011, gold, cyclic=True))
 parts.append((join("Bracelet", bracelet), "bracelet"))
 def soft_box(name, centre, scale, radius, mat):
@@ -484,9 +715,9 @@ def soft_box(name, centre, scale, radius, mat):
     return register(obj, mat)
 
 
-strap = limb("Watch strap", "R", [(.948,.255,-.012,.030,.029),(.968,.255,-.011,.031,.030)], band, sides=36)
-case = soft_box("Rounded watch case", (-.281,-.015,.956), (.012,.037,.041), .005, steel)
-face = soft_box("Watch glass", (-.288,-.015,.956), (.005,.032,.036), .002, glass)
+strap = limb("Watch strap", "L", [(.942,.255,-.012,.031,.029),(.962,.255,-.011,.032,.031)], band, sides=36)
+case = soft_box("Rounded watch case", arm_shift_point((.283,-.028,.949)), (.012,.037,.041), .005, steel)
+face = soft_box("Watch glass", arm_shift_point((.290,-.031,.949)), (.005,.032,.036), .002, glass)
 parts.append((join("Watch", [strap, case, face]), "watch"))
 
 armature = bpy.data.armatures.new("Avatar skeleton")
@@ -515,17 +746,30 @@ def segment_distance(point, name):
     return (point - (start + t*axis)).length
 
 
+def arm_weights(point):
+    side = ".L" if point.x >= 0 else ".R"
+    z = point.z
+    if z < 1.09:
+        hand_weight = 1-fade(.932,.995,z)
+        return [("forearm"+side, 1-hand_weight), ("hand"+side,hand_weight)]
+    if z < 1.28:
+        upper_weight = fade(1.134,1.267,z)
+        return [("forearm"+side,1-upper_weight), ("upper_arm"+side,upper_weight)]
+    clavicle_weight = fade(1.35,1.485,z)*max(0,min(1,(.25-abs(point.x))/.12))
+    return [("upper_arm"+side,1-clavicle_weight),("clavicle"+side,clavicle_weight)]
+
+
 def candidates(point, kind):
     suffix = ".L" if point.x >= 0 else ".R"
     if kind == "shoes":
         return ["foot" + suffix]
     if kind == "watch":
-        return ["hand.R"]
+        return ["hand.L"]
     if kind == "bracelet":
         return ["hand.R"]
     if kind == "head":
         return ["head"]
-    if abs(point.x) > .193 or (abs(point.x) > .16 and 1.39 < point.z < 1.48):
+    if abs(point.x) > .196 or (abs(point.x) > .15 and 1.38 < point.z < 1.48):
         terms = ["clavicle"+suffix,"upper_arm"+suffix,"forearm"+suffix,"hand"+suffix]
         if point.z > 1.30:
             terms.append("chest")
@@ -562,7 +806,9 @@ for obj, kind in parts:
     groups = {name: obj.vertex_groups.new(name=name) for name in bones if name != "root"}
     for vertex in obj.data.vertices:
         point = obj.matrix_world @ vertex.co
-        if kind == "pants" or (kind == "body" and point.z < .995 and abs(point.x) < .188):
+        if kind in {"body","sweater"} and abs(point.x) > .183 + .152*max(0,1.38-point.z) and .80 < point.z < 1.48:
+            weighted = arm_weights(point)
+        elif kind == "pants" or (kind == "body" and point.z < .995 and abs(point.x) < .188):
             weighted = leg_weights(point)
         else:
             distances = sorted((segment_distance(point, name), name) for name in candidates(point, kind))[:3]
@@ -607,7 +853,7 @@ scene.world = world
 for name, pos, power, size, colour in [
     ("Key softbox",(2,-3,3.4),310,3,(1,.94,.88)),
     ("Fill softbox",(-2,-1.4,2.0),190,3,(.87,.93,1)),
-    ("Rear softbox",(0,2.5,2.8),340,2.0,(1,.95,.9)),
+    ("Rear softbox",(0,2.5,2.8),190,3.0,(1,.95,.9)),
 ]:
     data = bpy.data.lights.new(name,"AREA")
     data.energy, data.shape, data.size, data.color = power,"DISK",size,colour
@@ -617,26 +863,37 @@ for name, pos, power, size, colour in [
     aim(light,(0,0,1.05))
 bpy.ops.mesh.primitive_plane_add(size=200)
 bpy.context.object.name = "Studio backdrop"
-bpy.context.object.data.materials.append(material("Studio • matte slate", (.105,.127,.151), .9))
+backdrop = material("Studio • matte slate", (.105,.127,.151), .9)
+bpy.context.object.data.materials.append(backdrop)
+# A matte backdrop follows the camera, so close upper-body matching views have no floor horizon.
+bpy.ops.mesh.primitive_plane_add(size=200)
+wall = bpy.context.object
+wall.name = "Studio sweep"
+wall.data.materials.append(backdrop)
 cam_data = bpy.data.cameras.new("Turntable")
-cam_data.type, cam_data.ortho_scale = "ORTHO", 1.98
+# The four source views report 24 mm 35-mm-equivalent at 4:3.
+# Convert the equivalent diagonal FOV to a 36 mm horizontal Blender sensor.
+cam_data.type, cam_data.sensor_fit, cam_data.sensor_width = "PERSP", "HORIZONTAL", 36
+cam_data.lens = 24*36/(math.hypot(36,24)*.8)
 camera = bpy.data.objects.new("Turntable", cam_data)
 scene.collection.objects.link(camera)
 scene.camera = camera
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 16
+scene.cycles.samples = 12
 scene.cycles.use_denoising = True
-scene.render.resolution_x, scene.render.resolution_y = 624, 860
+scene.render.resolution_x, scene.render.resolution_y = 1080, 810
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = "PNG"
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
 
 
-def camera_angle(deg):
+def camera_angle(deg, distance=2.10, height=1.37, aim_z=.90):
     angle = math.radians(deg)
-    camera.location = (4.6*math.sin(angle), -4.6*math.cos(angle), 1.22)
-    aim(camera,(0,0,.89))
+    camera.location = (distance*math.sin(angle), -distance*math.cos(angle), height)
+    aim(camera,(0,0,aim_z))
+    wall.location = (-3.5*math.sin(angle),3.5*math.cos(angle),1.0)
+    wall.rotation_euler = (Vector((math.sin(angle),-math.cos(angle),0))).to_track_quat("Z","Y").to_euler()
 
 
 camera_angle(35)
@@ -648,7 +905,18 @@ bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"person.blend"))
 renders = OUT / "renders"
 renders.mkdir(exist_ok=True)
-for label, angle in [("back",180),("front",0),("three-quarter",38),("side",90)]:
-    camera_angle(angle)
+for label, settings in {
+    "front": (0,2.01,1.321,.992),
+    "three-quarter": (45.3,2.14,1.282,.91),
+    "side": (83,2.13,1.194,.91),
+    "back": (176,2.16,1.30,.91),
+    "three-quarter-upper": (45.3,1.466,1.282,1.198),
+    "three-quarter-lower": (46.2,1.023,1.115,.533),
+    "side-upper": (83,1.187,1.194,1.251),
+    "side-lower": (96.5,.883,1.029,.579),
+    "back-upper": (176,.96,1.47,1.43),
+    "detail": (18,.63,1.62,1.63),
+}.items():
+    camera_angle(*settings)
     scene.render.filepath = str(renders/(label+".png"))
     bpy.ops.render.render(write_still=True)

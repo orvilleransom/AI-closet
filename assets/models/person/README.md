@@ -22,7 +22,7 @@ All 42 primary images from the upload batch, IMG_2722 through IMG_2763, were con
 | 2725–2733 | Progressively more oblique front/three-quarter views, with the face and hair visible. Most stop above the shoes. 2730 shows the fringe, brow, crewneck and sleeve drape. |
 | 2734–2738 | Profile through rear three-quarter. The nose, jaw and hair profile are clearest in 2734–2736. The head becomes cropped or turned away toward 2738. |
 | 2739–2743 | Back and rear three-quarter views of the sweatshirt. The face and feet are outside the frame. |
-| 2744–2749 | Side to front detail of the lower torso, right wrist and trousers. 2748–2749 show the sneakers, and 2745 and 2748 confirm the watch and bracelet share the right wrist. |
+| 2744–2749 | Side to front detail of the lower torso, right wrist and trousers. 2748–2749 show the sneakers, and 2745 and 2748 show the bracelet and watch band in close-up. |
 | 2750–2755 | Lower front through three-quarter and side. 2750–2754 cover trousers, stance and shoes. The side detail in 2755 clips the nearer shoe. |
 | 2756–2757 | Rear lower body and heels, with one or both shoes partly clipped. |
 | 2758–2760 | Upper back through rear three-quarter, useful for the nape and hairstyle. The face is turned away. |
@@ -30,32 +30,34 @@ All 42 primary images from the upload batch, IMG_2722 through IMG_2763, were con
 
 CPU COLMAP registered 29 of 42 views and triangulated 4,117 sparse points. Reprojecting the points showed useful landmarks on the face, hands and shoes and extensive room coverage. The black torso and trousers had too few consistent points to reconstruct their surfaces. The body and outfit were therefore hand fitted to the front and side silhouettes. The HEIC primary images were used for that comparison, with no claim of a calibrated depth reconstruction.
 
-## Review rubric and rounds
+## Claude review revision
 
-Full points require the silhouette, fit and visible features to hold up in all four views. Technical full points require a valid Three.js asset, reproducible render, checked skinning across articulated poses, and clean deformation topology. Half credit represents a recognizable approximation with obvious discrepancies.
+The watch is on the left wrist and the chain on the right as requested in review. The revised silhouette uses a relaxed A-pose, a fitted raglan cut, wider palms with defined fingers, and a roughly 24.5 cm head from crown to chin. The garment includes collar and cuff ribs, diagonal raglan stitching, a sleeve patch pocket, and recessed trouser pocket mouths. The shoes have distinct cupsoles, panels, heel tabs, laces, and eyelets. Blender uses subtle skin subsurface scattering and procedural micro-roughness. The GLB carries the skin and cloth vertex tints and its own exportable PBR parameters.
 
-| Criterion | Max | R1 | R2 | R3 | R4 | R5 | R6 | R7 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Proportions and silhouette | 24 | 17 | 17 | 18 | 19 | 19 | 19 | 19 |
-| Outfit cut, color and fit | 22 | 12 | 14 | 16 | 17 | 17 | 17 | 18 |
-| Shoes, watch and bracelet | 14 | 6 | 9 | 11 | 11 | 11 | 11 | 11 |
-| Head fidelity in the available views | 18 | 3 | 10 | 12 | 12 | 12 | 12 | 12 |
-| Topology, rig and Three.js validity | 14 | 8 | 9 | 11 | 11 | 13 | 13 | 13 |
-| Overall likeness | 8 | 4 | 5 | 6 | 6 | 6 | 6 | 6 |
-| **Total** | **100** | **50** | **64** | **74** | **76** | **78** | **78** | **79** |
+### Comparison cameras
 
-R1 set the body, garment envelopes and rig. R2 used the face views, corrected accessory placement and removed visible skin clipping in the neutral pose. R3 refined the hair, fabric tone and sneaker soles and removed glTF warnings. R4 improved shoulder slope, crewneck and localized cloth folds. R5 repaired the shared body and trouser deformation and laid pocket stitching against the garment. R6 reduced knee clipping. R7 cleared it in the front and back raster ray checks and in the turntable.
+The front, three-quarter, and profile references report 24 mm equivalent in EXIF. The Blender camera uses the corresponding diagonal field of view for the 4:3 source frame, with a 24.96 mm lens on a 36 mm horizontal sensor. For IMG_2722, IMG_2730, IMG_2734, IMG_2753, and IMG_2755, I estimated relative camera positions from the registered COLMAP poses, scaled the reconstruction against the front framing, and kept the same lens for the comparison. The three-quarter upper and side upper yaws are approximately 45° and 83°. The back frames did not register in the same COLMAP model, so the rear pose was matched by eye. Camera roll, the subject's stance and lighting remain approximate.
 
-This is a usable stylized likeness at 79/100. The head still simplifies the eye sockets, mouth, stubble and individual curl shapes. The clothing reconstructs the silhouette and major gathers and simplifies lived-in fold detail. The sneakers approximate stitching and cupsole construction. Forearm and knee bending use a simple rig with no corrective shapes.
+### Review rubric and scores
 
-For the next likeness pass, the highest-value additional photos would be:
+Claude's independent review put the original delivery at about **55/100**. The first column below is my allocation of that baseline across the rubric. The revision scores are self-assessments.
 
-- Full-height front, both profiles and back in the same relaxed stance, shot level at mid-torso with a longer focal length. Include measured standing height or a ruler in the same plane.
-- Eye-level close-ups of a neutral front, both three-quarter angles, both profiles and the back of the head under even light. These would resolve the jaw and nose projection, fringe thickness and nape.
-- Close-ups of each shoe from overhead, outer side and heel, plus the watch face, strap clasp and bracelet links. For fabric, add front and back photos under diffuse daylight to separate true colors and seam details from indoor lighting.
+| Criterion | Max | Reviewed baseline | R1 | R2 | R3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Proportions and silhouette | 24 | 16 | 16 | 17 | 17 |
+| Outfit cut, color and fit | 22 | 10 | 11 | 15 | 15 |
+| Shoes, watch and bracelet | 14 | 6 | 7 | 9 | 11 |
+| Head fidelity in the available views | 18 | 6 | 8 | 9 | 11 |
+| Topology, rig and Three.js validity | 14 | 12 | 9 | 12 | 13 |
+| Overall likeness | 8 | 5 | 5 | 6 | 6 |
+| **Total** | **100** | **55** | **56** | **68** | **73** |
+
+R1 refit the head, torso, sleeves, hands, shoes, and accessories, but introduced upper sleeve and shoulder clipping. R2 fixed that clipping and the hand/hip fit and calibrated the comparison views. R3 refined the jaw and eye contours, stubble, brows, lips, and laces, and repeated the clearance and browser checks.
+
+The face is still visibly stylized beside the photos. The model simplifies curl direction, eye and lid shape, asymmetry, and stubble. The hands, fabric folds, and shoe wear still read as simplified geometry. The height is an assumption, and the armature has no finger or facial articulation. A measured height and level full-body rear view would help lock scale and camera matching. The existing face views support further sculpt refinement.
 
 ## Checks
 
-Run Blender in background with `PERSON_OUTPUT` pointing to an empty output directory and `--python-exit-code 1 -P assets/models/person/build_person.py`. To run `validate.mjs`, use a temporary directory with `three` and `gltf-validator` installed, copy the script there and pass the path to the GLB as its first argument. It checks format, triangle budget, skin weights, wardrobe slots, metre-scale bounds and sleeve response to a joint rotation. Open the saved blend in background with `--python-exit-code 1 -P assets/models/person/check_clearance.py` to rerun the neutral knee clearance check.
+Run Blender in background with `PERSON_OUTPUT` pointing to an empty output directory and `--python-exit-code 1 -P assets/models/person/build_person.py`. To run `validate.mjs`, use a temporary directory with `three` and `gltf-validator` installed, copy the script there and pass the GLB path as its first argument. Open the saved blend in background with `--python-exit-code 1 -P assets/models/person/check_clearance.py` to rerun the rest-pose clearance checks at the knees and under the sweatshirt.
 
-The final GLB has 47,954 triangles. Khronos validation reported zero errors and zero warnings. Chromium rendered 23 skinned primitives in both a rest and bent-arm/raised-leg pose. The back still and the browser pose were visually checked for earlier clipping. The Blender knee check found zero exposed skin rays in its sampled region.
+The revised export has 49,554 triangles. Khronos validation reported zero errors and zero warnings. Chromium rendered all 25 skinned primitives in both the rest and the original bent-arm/raised-leg pose. The Blender clearance check found zero exposed skin rays in the sampled knee and sweatshirt regions.
