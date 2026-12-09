@@ -4,7 +4,7 @@ import {mkdir} from 'node:fs/promises';
 test('renders and rotates, equips and persists an item, then walks around town', async ({page,context}, info) => {
   const errors = [];
   page.on('pageerror',error => errors.push(error.message));
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByRole('heading',{name:'Dress up'})).toBeVisible();
   const stage = page.locator('#closet-view canvas');
   await expect(stage).toBeVisible();
