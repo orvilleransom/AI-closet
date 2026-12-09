@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f3ed">
+<title>AI Closet</title>
+</head>
+<body>
+<header><a class="brand" href="./"><span aria-hidden="true">✦</span> AI Closet</a></header>
+<main id="closet">
+  <section class="stage" aria-label="Outfit preview">
+    <div id="closet-view" class="viewport"></div>
+    <span class="drag-tip">↔ Drag to rotate</span>
+  </section>
+  <section class="picker" aria-labelledby="closet-title">
+    <h1 id="closet-title">Dress up</h1>
+    <p>Pick an outfit for a walk around town.</p>
+    <div id="tabs" role="tablist" aria-label="Clothing categories"></div>
+    <div id="items" role="tabpanel"></div>
+    <div class="actions"><button id="random">Randomize</button><button id="reset">Reset</button></div>
+    <button class="primary" id="outside">Go outside <span aria-hidden="true">→</span></button>
+  </section>
+</main>
+<section id="city" aria-label="City walk" hidden>
+  <div id="city-view" class="viewport"></div>
+  <button class="primary" id="back">← Back to closet</button>
+  <div class="controls-note">WASD or arrows to walk · Drag to look</div>
+  <div id="joystick" aria-hidden="true"><span></span></div>
+</section>
+<p id="graphics-error" role="alert" hidden>3D graphics couldn’t start. Try a browser with WebGL enabled.</p>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
