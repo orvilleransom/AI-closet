@@ -254,8 +254,8 @@ function start() {
       figure.pose(0,0);
       figure.root.position.set(0,.05,0);
       figure.root.rotation.y = spin;
-      camera.position.set(0,2.12,Math.max(5.2,3.8/camera.aspect));
-      camera.lookAt(0,1.34,0);
+      camera.position.set(0,2.12,Math.max(5.65,4/camera.aspect));
+      camera.lookAt(0,1.23,0);
       renderer.render(closet,camera);
     }
   });
