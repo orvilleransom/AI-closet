@@ -123,7 +123,7 @@ function start() {
     scene.add(new T.HemisphereLight('#fff1e2','#b0a0d2',2.05));
     const key = new T.DirectionalLight('#fff1dc',2.25);
     key.position.set(-4,9,6);
-    key.castShadow = true;
+    key.castShadow = scene === closet;
     key.shadow.mapSize.set(1024,1024);
     const extent = scene===city ? 25 : 5;
     Object.assign(key.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,far:65});
@@ -134,6 +134,9 @@ function start() {
   cylinder(closet,'#aa8abf',0,-.15,0,1.14,.28);
   cylinder(closet,'#e8d1ef',0,.005,0,1.12,.08);
   const allowed = makeTown(city);
+  const contact = cylinder(city,'#817b89',0,.085,7.5,.39,.012);
+  contact.scale.z = .78;
+  contact.castShadow = false;
   const figure = createFigure();
   changeClothes = figure.wear;
   figure.wear(outfit);
@@ -244,9 +247,15 @@ function start() {
       figure.pose(phase,strength);
       figure.root.position.x = position.x;
       figure.root.position.z = position.y;
-      const radius = 5.7;
-      camera.position.set(position.x+Math.sin(yaw)*radius*Math.cos(pitch),1.56+radius*Math.sin(pitch),
-        position.y+Math.cos(yaw)*radius*Math.cos(pitch));
+      contact.position.x = position.x;
+      contact.position.z = position.y;
+      const offsetX = Math.sin(yaw)*Math.cos(pitch);
+      const offsetZ = Math.cos(yaw)*Math.cos(pitch);
+      let radius = .7;
+      while (radius < 5.7 && allowed(position.x+offsetX*(radius+.25), position.y+offsetZ*(radius+.25))) {
+        radius += .25;
+      }
+      camera.position.set(position.x+offsetX*radius,1.56+radius*Math.sin(pitch),position.y+offsetZ*radius);
       camera.lookAt(position.x,1.38,position.y);
       renderer.render(city,camera);
     } else {

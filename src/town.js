@@ -27,13 +27,13 @@ export function makeTown(scene) {
         box(detail,wall,bx,h/2,z,4.35,h,6.25,.11);
         box(detail,trim,bx,h,z,4.5,.24,6.43,.07);
         for(let y=1.14;y<h-.4;y+=.92) for(const dx of [-1.31,0,1.31]) {
-          box(detail,'#f5e2cf',bx+dx,y,z+3.131,.78,.65,.069,.036);
-          box(detail,'#718198',bx+dx,y+.025,z+3.174,.62,.51,.027,.024);
+          box(detail,'#f5e2cf',bx+dx,y,z+3.131,.78,.65,.069,0);
+          box(detail,'#718198',bx+dx,y+.025,z+3.174,.62,.51,.027,0);
         }
-        box(detail,'#675976',bx,.49,z+3.15,1.0,.92,.115,.052);
+        box(detail,'#675976',bx,.49,z+3.15,1.0,.92,.115,0);
         if (x===0 && z===-15 && offset>0) {
-          box(detail,'#687681',bx,.8,z+3.24,2.55,1.28,.16,.065);
-          box(detail,'#e2aeb7',bx,1.62,z+3.45,3.15,.21,.7,.065);
+          box(detail,'#687681',bx,.8,z+3.24,2.55,1.28,.16,0);
+          box(detail,'#e2aeb7',bx,1.62,z+3.45,3.15,.21,.7,0);
         }
         obstacles.push({x:bx,z,w:4.51,d:6.44});
       }
@@ -76,7 +76,7 @@ function batchDetails(scene, layout) {
   }
   for (const [material,geometries] of byMaterial) {
     const part = new Mesh(mergeGeometries(geometries),material);
-    part.castShadow = true;
+    part.castShadow = false;
     part.receiveShadow = true;
     scene.add(part);
     geometries.forEach(geo => geo.dispose());
