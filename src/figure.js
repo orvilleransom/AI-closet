@@ -37,6 +37,46 @@ function pivot(parent,x,y,z) {
   return group;
 }
 
+// Cross sections from shoulder to seat, and from each joint to its cuff.
+// Vary the gather around each ring so the creases don't form rigid bands.
+const clothProfiles = {
+  suit:[[1.85,.15,.15],[1.8,.325,.209],[1.71,.392,.25],[1.51,.387,.266,.01],
+    [1.29,.405,.296,.014],[1.12,.431,.317,.016],[1.01,.428,.31,.012],
+    [.935,.393,.274,.008],[.89,.311,.211],[.87,.12,.135]],
+  sleeve:[[.084,.07,.074],[.04,.132,.139],[-.065,.155,.162],[-.26,.161,.177,.008],
+    [-.4,.177,.184,.013],[-.445,.164,.17,.008],[-.48,.18,.183,.012],
+    [-.53,.16,.167,.009],[-.568,.122,.127]],
+  pant:[[.045,.16,.194],[-.18,.205,.243,.01],[-.4,.195,.22,.011],
+    [-.62,.178,.204,.012],[-.715,.194,.214,.014],[-.765,.174,.194,.008],
+    [-.81,.188,.213,.014],[-.855,.171,.193,.009],[-.9,.148,.158]],
+};
+function cloth(parent,color,part,side=1) {
+  const key = 'cloth:'+part+side;
+  if (!geometry.has(key)) {
+    const points=[], faces=[], count=48;
+    clothProfiles[part].forEach(([y,w,d,amplitude=0],row)=>{
+      for(let i=0;i<count;i++) {
+        const a=i*2*Math.PI/count, phase=side*a+y*.9;
+        const gather=part==='suit' ? amplitude*Math.min(1,Math.max(0,(.87-Math.cos(a))*5)) : amplitude;
+        const fold=gather*(Math.sin(7*phase)+.36*Math.cos(11*phase));
+        const xOffset=part==='pant' ? side*.034*Math.sin(Math.PI*Math.max(0,-y)) : 0;
+        points.push(xOffset+(w+fold)*Math.sin(a), y+gather*Math.cos(3*phase),
+          (d+fold)*Math.cos(a));
+        const k=row*count+i, next=row*count+(i+1)%count;
+        if(row) faces.push(k-count,k,next,next,next-count,k-count);
+      }
+    });
+    const end=points.length/3-count;
+    for(let i=1;i<count-1;i++) faces.push(0,i,i+1,end,end+i+1,end+i);
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
+    geo.setIndex(faces);
+    geo.computeVertexNormals();
+    geometry.set(key,geo);
+  }
+  return mesh(parent,geometry.get(key),color,0,0,0);
+}
+
 export function createFigure() {
   const root = new T.Group();
   const skin = '#bf825f', hair = '#302539', base = '#ded2df';
@@ -85,26 +125,29 @@ export function createFigure() {
       function procedural() {
         if (group === 'onesie') {
           const trim = shape === 'dino' ? '#ffdc86' : '#fff0db';
-          box(body,color,0,1.42,0,.735,.82,.46,.145);
-          oval(body,trim,0,1.41,.212,.22,.31,.047);
-          for (const y of [1.3,1.44,1.58]) oval(body,color,0,y,.257,.024,.024,.013);
-          oval(body,color,0,1.8,-.19,.32,.215,.19);
-          for (const arm of [leftArm,rightArm]) {
-            box(arm,color,0,-.28,0,.255,.64,.265,.08);
-            cylinder(arm,trim,0,-.58,0,.136,.075);
+          cloth(body,color,'suit');
+          oval(body,trim,0,1.36,.248,.24,.351,.085).rotation.x=-.15;
+          for (const y of [1.23,1.4,1.57]) {
+            const z=.248-.15*(y-1.36)+.085*Math.sqrt(1-((y-1.36)/.351)**2);
+            oval(body,color,0,y,z,.024,.024,.015);
           }
-          for (const leg of [leftLeg,rightLeg]) {
-            box(leg,color,0,-.46,0,.33,1.045,.35,.085);
-            cylinder(leg,trim,0,-.93,0,.179,.085);
+          oval(body,color,0,1.8,-.19,.32,.215,.19);
+          for (const side of [-1,1]) {
+            const arm=side<0 ? leftArm : rightArm;
+            const leg=side<0 ? leftLeg : rightLeg;
+            cloth(arm,color,'sleeve',side);
+            cylinder(arm,trim,0,-.58,0,.131,.075);
+            cloth(leg,color,'pant',side);
+            cylinder(leg,trim,0,-.93,0,.16,.085);
           }
           if (shape === 'dino') {
             for (let i=0;i<5;i++) {
-              cylinder(body,trim,0,1.88-i*.18,i<2?-.36:-.26,.095,.2,0).rotation.x=-1.15;
+              cylinder(body,trim,0,1.88-i*.18,i<2?-.36:-.32,.095,.2,0).rotation.x=-1.15;
             }
-            cylinder(body,color,0,1.03,-.37,.145,.5,.026).rotation.x=-1.9;
+            cylinder(body,color,0,1.03,-.44,.145,.5,.026).rotation.x=-1.9;
           } else {
             const bunny = shape === 'bunny';
-            oval(body,trim,0,1.12,-.24,.135,.135,.135);
+            oval(body,trim,0,1.12,-.32,.135,.135,.135);
             for (const side of [-1,1]) {
               const ear = pivot(body,side*.288,1.9,-.19);
               ear.rotation.z = -side*(bunny ? .35 : .65);
