@@ -1,5 +1,5 @@
 export const groups = {
-  top: 'Tops', bottom: 'Bottoms', shoes: 'Shoes', extras: 'Hats / Extras',
+  top: 'Tops', bottom: 'Bottoms', onesie: 'Onesies', shoes: 'Shoes', extras: 'Hats / Extras',
 };
 
 const styles = [
@@ -22,6 +22,9 @@ const styles = [
   ['beanie','hat','Beanie','Lilac:#ac92cf'],
   ['glasses','eyewear','Sunglasses','Onyx:#332e49'],
   ['backpack','bag','Backpack','Clay:#b8786e'],
+  ['bear','onesie','Bear onesie','Honey:#cb905f,Cocoa:#875c50'],
+  ['bunny','onesie','Bunny onesie','Blush:#e79eb6,Lilac:#ac94dc'],
+  ['dino','onesie','Dino onesie','Mint:#60bba5,Ocean:#588cbe'],
   ['dress','top','Dress','Lilac:#a68ac4'],
 ];
 
@@ -30,7 +33,7 @@ export const catalog = styles.flatMap(([shape, slot, name, colors]) => colors.sp
   return {
     id: shape + '-' + colorName.toLowerCase(), name, colorName, color, shape,
     group: ['hat','eyewear','bag'].includes(slot) ? 'extras' : slot,
-    slots: shape === 'dress' ? ['top', 'bottom'] : [slot],
+    slots: slot === 'onesie' || shape === 'dress' ? ['top', 'bottom'] : [slot],
     model: null, // Optional GLB URL. Models share the procedural rig's scale and origin.
   };
 }));

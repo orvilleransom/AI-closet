@@ -83,6 +83,37 @@ export function createFigure() {
       } else procedural();
 
       function procedural() {
+        if (group === 'onesie') {
+          const trim = shape === 'dino' ? '#ffdc86' : '#fff0db';
+          box(body,color,0,1.42,0,.735,.82,.46,.145);
+          oval(body,trim,0,1.41,.212,.22,.31,.047);
+          for (const y of [1.3,1.44,1.58]) oval(body,color,0,y,.257,.024,.024,.013);
+          oval(body,color,0,1.8,-.19,.32,.215,.19);
+          for (const arm of [leftArm,rightArm]) {
+            box(arm,color,0,-.28,0,.255,.64,.265,.08);
+            cylinder(arm,trim,0,-.58,0,.136,.075);
+          }
+          for (const leg of [leftLeg,rightLeg]) {
+            box(leg,color,0,-.46,0,.33,1.045,.35,.085);
+            cylinder(leg,trim,0,-.93,0,.179,.085);
+          }
+          if (shape === 'dino') {
+            for (let i=0;i<5;i++) {
+              cylinder(body,trim,0,1.88-i*.18,i<2?-.36:-.26,.095,.2,0).rotation.x=-1.15;
+            }
+            cylinder(body,color,0,1.03,-.37,.145,.5,.026).rotation.x=-1.9;
+          } else {
+            const bunny = shape === 'bunny';
+            oval(body,trim,0,1.12,-.24,.135,.135,.135);
+            for (const side of [-1,1]) {
+              const ear = pivot(body,side*.288,1.9,-.19);
+              ear.rotation.z = -side*(bunny ? .35 : .65);
+              const h = bunny ? .21 : .106;
+              oval(ear,color,0,h*.55,0,.098,h,.067);
+              oval(ear,trim,0,h*.55,.045,.061,h*.72,.026);
+            }
+          }
+        }
         if (group === 'top') {
           const roomy = ['hoodie','jacket','sweater'].includes(shape);
           box(body,color,0,1.46,0,roomy?.76:.69,.71,roomy?.46:.405,.14);

@@ -32,3 +32,13 @@ test('restore rejects unknown items and repairs conflicts, while randomize build
     assert.ok(outfit.some(id => catalog.find(item => item.id===id).slots.includes('bottom')));
   }
 });
+
+test('onesies occupy both clothing slots and preserve accessories', () => {
+  for (const {id} of catalog.filter(item => item.group === 'onesie')) {
+    const outfit = equip([...defaultOutfit,'cap-indigo'],id);
+    assert.deepEqual(outfit,['sneakers-cream','cap-indigo',id]);
+    assert.deepEqual(restore(outfit),outfit);
+    for (const next of ['tee-ink','jeans-indigo','dress-lilac'])
+      assert.ok(!equip(outfit,next).includes(id));
+  }
+});
