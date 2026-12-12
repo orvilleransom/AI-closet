@@ -42,3 +42,33 @@ test('onesies occupy both clothing slots and preserve accessories', () => {
       assert.ok(!equip(outfit,next).includes(id));
   }
 });
+
+test('all catalog shapes have rigged wardrobe builders and empty slots have underlayers', async () => {
+  const {shapes,outfitLayers}=await import('../src/wardrobe.js');
+  for (const item of catalog) assert.ok(shapes.has(item.shape),item.id);
+  assert.deepEqual(outfitLayers([]).map(item=>item.id),['base-top','base-bottom','base-shoes']);
+  const dress=catalog.find(item=>item.id==='dress-lilac');
+  assert.deepEqual(outfitLayers([dress]).map(item=>item.id),['dress-lilac','base-shoes']);
+});
+
+test('every generated garment has finite vertices and normalized bind weights', async () => {
+  const {Bone,Skeleton}=await import('three');
+  const {makeGarment,outfitLayers}=await import('../src/wardrobe.js');
+  const names=['pelvis','spine','chest','head',
+    ...['L','R'].flatMap(side=>['clavicle','upper_arm','forearm','hand','thigh','shin','foot'].map(name=>name+side))];
+  const skeleton=new Skeleton(names.map(name=>Object.assign(new Bone(),{name})));
+  for(const item of [...catalog,...outfitLayers([])]) {
+    const group=makeGarment(item,skeleton);
+    assert.ok(group.children.length,item.id);
+    for(const mesh of group.children) {
+      const {position,skinWeight}=mesh.geometry.attributes;
+      assert.ok(mesh.isSkinnedMesh && mesh.skeleton===skeleton,item.id);
+      assert.ok(position.array.every(Number.isFinite),item.id);
+      for(let i=0;i<skinWeight.count;i++) {
+        assert.ok(Math.abs(skinWeight.getX(i)+skinWeight.getY(i)+skinWeight.getZ(i)+skinWeight.getW(i)-1)<1e-5,item.id);
+      }
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  }
+});

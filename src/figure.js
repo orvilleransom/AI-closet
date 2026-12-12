@@ -1,3 +1,5 @@
+import {baseSlots,makeGarment,outfitLayers} from './wardrobe.js';
+import avatarUrl from '../assets/models/person/person.glb?url';
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -77,7 +79,7 @@ function cloth(parent,color,part,side=1) {
   return mesh(parent,geometry.get(key),color,0,0,0);
 }
 
-export function createFigure() {
+function createFallbackFigure() {
   const root = new T.Group();
   const skin = '#bf825f', hair = '#302539', base = '#ded2df';
   box(root,base,0,1.44,0,.65,.68,.37,.16);
@@ -222,4 +224,162 @@ export function createFigure() {
     root.position.y = Math.abs(Math.sin(phase))*strength*.05;
   }
   return {root, wear, pose};
+}
+
+export function createFigure(onState = () => {}) {
+  const root = new T.Group();
+  let active, ids = [], state = 'loading';
+  let poseState = [0,0];
+  const itemsById = new Map(catalog.map(item=>[item.id,item]));
+  new GLTFLoader().loadAsync(avatarUrl).then(({scene}) => {
+    activate(makeAvatar(scene), 'avatar');
+  }).catch(() => activate(createFallbackFigure(), 'fallback'));
+
+  function activate(figure,next) {
+    active=figure;
+    root.clear();
+    root.add(figure.root);
+    wear(ids);
+    figure.pose(...poseState);
+    state=next;
+    onState(next);
+  }
+  function wear(next) {
+    ids=next;
+    if(active) active.wear(ids,ids.map(id=>itemsById.get(id)).filter(Boolean));
+  }
+  function pose(phase,strength) {
+    poseState=[phase,strength];
+    active?.pose(phase,strength);
+  }
+  function inspect() {
+    const visible=[], models=[];
+    let triangles=0;
+    root.traverseVisible(node=>{
+      if(node.userData.closetItem) visible.push(node.userData.closetItem);
+      if(node.isMesh) {
+        triangles+=(node.geometry.index?.count ?? node.geometry.attributes.position.count)/3;
+        const groups=[];
+        for(let parent=node;parent;parent=parent.parent) if(parent.userData.closetItem) groups.push(parent.userData.closetItem);
+        if(groups.length) models.push({id:groups[0],skinned:node.isSkinnedMesh===true});
+      }
+    });
+    return {state,visible,models,triangles,position:root.position.toArray(), rotation:root.rotation.y,
+      gait:active?.gait?.()??null};
+  }
+  return {root,wear,pose,inspect};
+}
+
+function makeAvatar(scene) {
+  scene.updateMatrixWorld(true);
+  const bounds=new T.Box3().setFromObject(scene,true);
+  const height=bounds.max.y-bounds.min.y;
+  const fit=new T.Group();
+  fit.scale.setScalar(2.64/height);
+  fit.add(scene);
+  const centre=bounds.getCenter(new T.Vector3());
+  scene.position.set(-centre.x,-bounds.min.y,0);
+  const closet=new T.Group();
+  scene.add(closet);
+  let skeleton, sneakers;
+  const trousers=[];
+  scene.traverse(node=>{
+    if(node.isSkinnedMesh) {
+      skeleton??=node.skeleton;
+      node.frustumCulled=false;
+      node.castShadow=true;
+      node.receiveShadow=true;
+    }
+    const slot=node.userData.wardrobe_slot;
+    if(slot==='shoes') sneakers=node;
+    if(slot==='pants') trousers.push(node);
+    if(baseSlots[slot]) node.visible=false;
+  });
+  if(!skeleton || !sneakers) throw Error('Avatar rig or wardrobe missing');
+  const cache=new Map();
+  function wear(_ids,items) {
+    closet.clear();
+    for(const item of outfitLayers(items)) {
+      if(!cache.has(item.id)) {
+        const group=item.shape==='sneakers'?makeSneakers(sneakers,item):
+          ['jeans','chinos','trousers','joggers'].includes(item.shape)?fitTrousers(trousers,item,skeleton):makeGarment(item,skeleton);
+        group.userData.closetItem=item.id;
+        cache.set(item.id,group);
+      }
+      closet.add(cache.get(item.id));
+    }
+  }
+
+  // Convert the swing axes into each joint's bind frame before applying motion.
+  const joints=new Map();
+  for(const bone of skeleton.bones) {
+    const inverse=bone.getWorldQuaternion(new T.Quaternion()).invert();
+    joints.set(bone.name.replace(/\./g,''),{
+      bone,rest:bone.quaternion.clone(),x:new T.Vector3(1,0,0).applyQuaternion(inverse),
+      y:new T.Vector3(0,1,0).applyQuaternion(inverse),
+    });
+  }
+  function turn(name,angle,axis='x') {
+    const joint=joints.get(name);
+    if(joint) joint.bone.quaternion.copy(joint.rest).multiply(rotation.setFromAxisAngle(joint[axis],angle));
+  }
+  const rotation=new T.Quaternion();
+  for(const side of ['L','R']) for(const digit of ['pinky','ring','middle','index']) for(let i=1;i<=3;i++) {
+    const joint=joints.get(digit+'0'+i+side);
+    joint?.bone.rotateX(-.065);
+  }
+  function pose(phase,strength) {
+    for(const side of ['L','R']) {
+      const s=phase+(side==='L'?0:Math.PI);
+      const swing=Math.sin(s);
+      turn('thigh'+side,.31*swing*strength);
+      const bend=Math.max(0,Math.cos(s));
+      turn('shin'+side,(.04+.46*bend*bend)*strength);
+      turn('foot'+side,-.20*bend*strength);
+      turn('upper_arm'+side,-.19*swing*strength);
+      turn('forearm'+side,-(.05+.11*Math.max(0,-swing))*strength);
+    }
+    turn('pelvis',.047*Math.sin(phase)*strength,'y');
+    turn('chest',-.077*Math.sin(phase)*strength,'y');
+    fit.position.y=.032*Math.abs(Math.sin(phase))*strength;
+  }
+  return {root:fit,wear,pose,gait:()=>joints.get('thighL').bone.quaternion.toArray()};
+}
+
+function makeSneakers(source,item) {
+  const result=source.clone(true);
+  result.visible=true;
+  result.traverse(mesh=>{
+    if(!mesh.isMesh) return;
+    mesh.material=mesh.material.clone();
+    if(/leather/.test(mesh.material.name)) mesh.material.color.set(item.color);
+  });
+  return result;
+}
+
+
+function fitTrousers(sources,item,skeleton) {
+  const group=makeGarment(item,skeleton,{detailsOnly:true});
+  for(const original of sources) {
+    const part=original.clone(true);
+    part.visible=true;
+    part.traverse(mesh=>{
+      if(!mesh.isMesh) return;
+      mesh.geometry=mesh.geometry.clone();
+      const p=mesh.geometry.attributes.position;
+      for(let i=0;i<p.count;i++) {
+        const y=p.getY(i),x=p.getX(i),z=p.getZ(i);
+        const low=1-T.MathUtils.smoothstep(y,.10,.48);
+        const axis=Math.sign(x)*(.127-Math.max(0,y-.15)*.04);
+        const amount=item.shape==='joggers'?-.17*low:item.shape==='jeans'?.18*low:0;
+        if(y<.64) p.setXYZ(i,axis+(x-axis)*(1+amount),y,z*(1+amount));
+      }
+      mesh.geometry.computeVertexNormals();
+      mesh.material=mesh.material.clone();
+      mesh.material.color.set(item.color).multiplyScalar(/lining|rib/.test(mesh.material.name)?.58:1);
+      mesh.material.roughness=item.shape==='jeans'?.98:.83;
+    });
+    group.add(part);
+  }
+  return group;
 }

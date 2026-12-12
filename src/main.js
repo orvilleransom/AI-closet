@@ -137,11 +137,15 @@ function start() {
   const contact = cylinder(city,'#817b89',0,.085,7.5,.39,.012);
   contact.scale.z = .78;
   contact.castShadow = false;
-  const figure = createFigure();
+  const figure = createFigure(state => {
+    closetView.dataset.figure = state;
+    byId('figure-loading').hidden = true;
+  });
+  if (new URLSearchParams(location.search).has('inspect')) window.closetFigure = figure.inspect;
   changeClothes = figure.wear;
   figure.wear(outfit);
   closet.add(figure.root);
-  let outside = false, spin = .3, yaw = .34, pitch = .36, phase = 0, strength = 0;
+  let outside = false, spin = .0, yaw = .34, pitch = .36, phase = 0, strength = 0;
   const position = new T.Vector2(0,7.5);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const isDragging = drag(closetView, dx => { spin += dx*.012; });
@@ -247,6 +251,7 @@ function start() {
       figure.pose(phase,strength);
       figure.root.position.x = position.x;
       figure.root.position.z = position.y;
+      figure.root.position.y = .018;
       contact.position.x = position.x;
       contact.position.z = position.y;
       const offsetX = Math.sin(yaw)*Math.cos(pitch);
@@ -263,8 +268,8 @@ function start() {
       figure.pose(0,0);
       figure.root.position.set(0,.05,0);
       figure.root.rotation.y = spin;
-      camera.position.set(0,2.12,Math.max(5.65,4/camera.aspect));
-      camera.lookAt(0,1.23,0);
+      camera.position.set(0,1.67,Math.max(4.80,2.10/camera.aspect));
+      camera.lookAt(0,1.34,0);
       renderer.render(closet,camera);
     }
   });

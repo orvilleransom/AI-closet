@@ -5,7 +5,7 @@ export default defineConfig({
   testDir: './tests', testMatch: '**/*.spec.js', workers: 1, timeout: 90000,
   use: {
     baseURL: external || 'http://127.0.0.1:4173',
-    launchOptions: {args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']},
+    launchOptions: {executablePath:process.env.AI_CLOSET_CHROMIUM,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']},
   },
   webServer: external ? undefined : {
     command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
